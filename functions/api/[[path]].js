@@ -22,6 +22,7 @@ const json = (o, status) => new Response(JSON.stringify(o), {status:status || 20
   headers:Object.assign({'Content-Type':'application/json; charset=utf-8', 'Cache-Control':'no-store'}, CORS)});
 
 let ready = false;
+let TIMING = '';   /* Server-Timing of the last request: requests here run one at a time */
 let chain = Promise.resolve();
 function serial(fn){ const p = chain.then(fn, fn); chain = p.catch(() => {}); return p; }
 
@@ -29,9 +30,10 @@ function serial(fn){ const p = chain.then(fn, fn); chain = p.catch(() => {}); re
 async function run(db, fn){
   return serial(async () => {
     try{
-      await refresh(db); freshRequest();
-      const out = fn();
-      await flush(db);
+      const t0 = Date.now(); await refresh(db); freshRequest();
+      const t1 = Date.now(); const out = fn();
+      const t2 = Date.now(); await flush(db);
+      TIMING = `load;dur=${t1 - t0}, work;dur=${t2 - t1}, save;dur=${Date.now() - t2}`;
       return out;
     }catch(e){
       invalidate();            /* half a request's changes never survive in memory */
@@ -65,7 +67,7 @@ export async function onRequest(ctx){
       out = await run(db, () => doGet({parameter, queryString:url.search.slice(1)}));
     }
     return new Response(out && out.getContent ? out.getContent() : JSON.stringify(out),
-      {headers:Object.assign({'Content-Type':'application/json; charset=utf-8', 'Cache-Control':'no-store'}, CORS)});
+      {headers:Object.assign({'Content-Type':'application/json; charset=utf-8', 'Cache-Control':'no-store', 'Server-Timing':TIMING}, CORS)});
   }catch(e){
     return json({ok:false, error:String(e && e.message || e)}, 200);
   }
