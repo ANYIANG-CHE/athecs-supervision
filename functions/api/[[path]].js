@@ -59,6 +59,7 @@ export async function onRequest(ctx){
     if(path) return json({ok:false, error:'unknown path'}, 404);
 
     const parameter = Object.fromEntries(url.searchParams);
+    if(parameter.action === 'here') return await here(db, env, parameter);
     let out;
     if(request.method === 'POST'){
       const contents = await request.text();
@@ -126,3 +127,22 @@ async function admin(db, env, request){
   return json({ok:true, result:out && out.getContent ? JSON.parse(out.getContent()) : out});
 }
 export { pack };
+
+/* Who else has this page open (v6). A phone on a page pings every minute; the answer
+   lists the others seen in the last 3 minutes. Kept apart from the workbook: a ping
+   changes no data, so it must not make every server reread anything. */
+async function here(db, env, q){
+  if(q.token !== env.TOKEN) return json({ok:false, error:'bad token'});
+  const entry = String(q.entry || '').slice(0, 200), uid = String(q.uid || '').slice(0, 80);
+  if(!entry || !uid) return json({ok:false, error:'no entry or uid'});
+  const now = Date.now();
+  await db.batch([
+    db.prepare('CREATE TABLE IF NOT EXISTS presence (entry TEXT, uid TEXT, name TEXT, at INTEGER, PRIMARY KEY(entry, uid))'),
+    db.prepare('INSERT INTO presence(entry, uid, name, at) VALUES(?, ?, ?, ?) ON CONFLICT(entry, uid) DO UPDATE SET name = excluded.name, at = excluded.at')
+      .bind(entry, uid, String(q.name || '').slice(0, 120), now),
+    db.prepare('DELETE FROM presence WHERE at < ?').bind(now - 86400000)
+  ]);
+  const r = await db.prepare('SELECT uid, name, at FROM presence WHERE entry = ? AND uid <> ? AND at > ? ORDER BY at DESC')
+    .bind(entry, uid, now - 180000).all();
+  return json({ok:true, now, others:(r.results || []).map(x => ({uid:x.uid, name:x.name, ago:Math.round((now - x.at) / 1000)}))});
+}

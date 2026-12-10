@@ -176,6 +176,7 @@ export const ContentService = {
 };
 function b64(bytes){ let s = ''; for(let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i] & 255); return btoa(s); }
 function unb64(s){ const t = atob(String(s)); const out = new Uint8Array(t.length); for(let i = 0; i < t.length; i++) out[i] = t.charCodeAt(i); return out; }
+const DTF = {};
 export const Utilities = {
   DigestAlgorithm:{SHA_256:'SHA_256'}, Charset:{UTF_8:'UTF_8'},
   getUuid(){ return crypto.randomUUID(); },
@@ -185,8 +186,11 @@ export const Utilities = {
   /* signed bytes, as Apps Script gives them, so PIN digests made there still match */
   computeDigest(alg, s){ return Array.from(sha256(enc.encode(String(s)))).map(b => b > 127 ? b - 256 : b); },
   formatDate(d, tz, fmt){
-    const p = {}; new Intl.DateTimeFormat('en-GB', {timeZone:tz === 'Etc/GMT' ? 'UTC' : tz, year:'numeric', month:'2-digit', day:'2-digit',
-      hour:'2-digit', minute:'2-digit', second:'2-digit', hourCycle:'h23'}).formatToParts(d).forEach(x => { p[x.type] = x.value; });
+    const zone = tz === 'Etc/GMT' ? 'UTC' : tz;
+    /* one formatter per zone: building one is slow on Cloudflare, and the dashboard formats thousands of dates */
+    const F = DTF[zone] || (DTF[zone] = new Intl.DateTimeFormat('en-GB', {timeZone:zone, year:'numeric', month:'2-digit', day:'2-digit',
+      hour:'2-digit', minute:'2-digit', second:'2-digit', hourCycle:'h23'}));
+    const p = {}; F.formatToParts(d).forEach(x => { p[x.type] = x.value; });
     return String(fmt).replace(/yyyy|MM|dd|HH|mm|ss/g, k => ({yyyy:p.year, MM:p.month, dd:p.day, HH:p.hour, mm:p.minute, ss:p.second})[k]);
   },
   sleep(){}

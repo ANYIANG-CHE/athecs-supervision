@@ -4063,6 +4063,17 @@ function saveFormEntry(p){
   if(st === 'CLOSED' || st === 'ARCHIVED')
     return {ok:false, error:'form is ' + st.toLowerCase()};
 
+  /* v6: several people may fill one page. A phone that sends what the page looked
+     like when it last synced (base) has only ITS changes applied: answers it did not
+     touch keep what others saved meanwhile. Both changed one answer: the newest save
+     stands and the page keeps both names in data._cf. A phone without base (older
+     app) replaces the page, as before. */
+  var prevRow = rowsOf('FORM_ENTRIES').filter(function(r){ return String(r.entry_id) === id; })[0];
+  if(p.base && typeof p.base === 'object' && prevRow && String(prevRow.data || '')){
+    var stored; try{ stored = JSON.parse(String(prevRow.data)); }catch(e){ stored = null; }
+    if(stored) p.data = merge3(p.base, stored, p.data || {}, String(p.by || ''), String(prevRow.filled_by || ''));
+  }
+
   var blob;
   try{ blob = JSON.stringify(p.data || {}); }
   catch(e){ return {ok:false, error:'answers are not serialisable'}; }
@@ -4782,4 +4793,36 @@ export function configure(env){
   if(env.API_BASE) API_BASE = String(env.API_BASE);
 }
 export function freshRequest(){ _SS = null; freshCaches(); }
+export {merge3};
 export const FN = {activerAdmin, activerAdmin2, etatDesComptes, scopeList, gradeOf, remplirSites, rowOfSite, setup, backfillScope, scopeFor, siteIndex, districtRegion, districtIn, siteIn, minePull, authorOf, userInScope, ensureSlots, addMissingColumns, driveFolder, sheet, headerMap, upsert, patch, saveFile, doPost, freshCaches, doGet, mergeAccounts, repoint, repointRaw, sixDigits, assignSlot, recodeSlot, releaseSlot, pinSalt, pinDigest, pinSet, pinVerify, claimSlot, nouveauCodeAdmin, rowsOf, rowsTail, tms, fmtDate, reviveVisit, reviveCycle, flatAnswer, withReset, json, userRow, saveUser, narrowWrite, roleRequest, roleGrant, scopeSet, visitRow_, penSet, penReq, roleRevoke, setUserFlags, userRows, saveSiteReq, saveVisit, claimedVisitRows, liveVisitRows, markConflicts, resolveConflict, deleteRowsWhere, writeAnswers, saveSites, saveThread, saveMessage, saveQuestions, publishQuestions, saveCycle, saveAudit, round1, beforeReset, getSetting, setSetting, remiseAZero, remiseAZeroAvecComptes, startFresh, startFreshIncludingUsers, doReset, clearRows, repairUsers, headerReport, seedFromApp, dashNamesOn, dashCodes, dashLate, dashRegister, dashPayload, visitScores, visitFill, dashAtlas, dashAhd, publishForm, saveFormEntry, contentHash, voidSignatures, approveFormEntry, saveSyncReport, deleteFormEverywhere, deleteFormEntry, signForm, writeSignature, hasBoth, publishFM_FY27, setFMPeople, setFMOfficers, setFMPrinters, closeFM_FY27, archiveFM_FY27, publishAHD, closeAHD, archiveAHD, dtaaLayoutNow, dtaaPublishAs, setFormStatus, devDTAA, publishDTAA, reopenDTAA, closeDTAA, archiveDTAA, isConsole_, reqFor_, reqOut_, ansOut_, reqVisible, saveRequest, saveReqAnswer, reviewReqAnswer};
+
+/* Three-way merge of one page's answers (v6). B: what the sender started from,
+   S: what is stored, C: what the sender has now. Objects are merged key by key;
+   anything else (a value, a list) is one answer. The same function is in index.html. */
+function merge3(B, S, C, who, other){
+  var cf = [], at = Date.now();
+  var isObj = function(x){ return !!x && typeof x === 'object' && !Array.isArray(x); };
+  var eq = function(a, b){ return JSON.stringify(a) === JSON.stringify(b); };
+  function m(b, s, c, path){
+    if(isObj(c) && (isObj(s) || s === undefined) && (isObj(b) || b === undefined)){
+      b = b || {}; s = s || {};
+      var o = {}, keys = {};
+      [b, s, c].forEach(function(x){ Object.keys(x).forEach(function(k){ keys[k] = 1; }); });
+      Object.keys(keys).forEach(function(k){
+        if(!path && k === '_cf') return;
+        var v = m(b[k], s[k], c[k], path ? path + '.' + k : k);
+        if(v !== undefined) o[k] = v;
+      });
+      return o;
+    }
+    if(eq(c, b)) return s;
+    if(eq(s, b) || eq(s, c)) return c;
+    cf.push({p:path, was:s === undefined ? null : s, now:c === undefined ? null : c, by:who, over:other, at:at});
+    return c;
+  }
+  var out = m(B || {}, S || {}, C || {}, '');
+  var seen = {}, all = [].concat((S || {})._cf || [], (C || {})._cf || [], cf).filter(function(x){
+    var k = JSON.stringify(x); if(seen[k]) return false; seen[k] = 1; return true; });
+  if(all.length) out._cf = all.slice(-30);
+  return out;
+}
