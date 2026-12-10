@@ -1,0 +1,120 @@
+/* =====================================================================
+   /api — THE ATHECS SERVER ON CLOUDFLARE                         (v6.0.0)
+
+   Same questions and answers as the Apps Script web app it replaces, so a
+   phone needs nothing but the new address:
+     GET  /api?action=…&token=…      reads   (doGet)
+     POST /api   {token, kind, …}    writes  (doPost, text/plain: no preflight)
+     GET  /api/file/<id>             a stored photo or document
+     POST /api/import                the one-time copy of the workbook (IMPORT_KEY)
+     POST /api/admin                 a maintenance function by name (ADMIN_KEY)
+
+   Requests are taken one at a time inside a running copy, because they share
+   its in-memory workbook; Cloudflare runs as many copies as the traffic needs.
+   ===================================================================== */
+import {refresh, flush, invalidate, SCHEMA, pack} from '../_lib/gas.js';
+import {configure, freshRequest, FN} from '../_lib/server.js';
+const {doGet, doPost} = FN;
+
+const CORS = {'Access-Control-Allow-Origin':'*', 'Access-Control-Allow-Methods':'GET, POST, OPTIONS',
+              'Access-Control-Allow-Headers':'Content-Type', 'Access-Control-Max-Age':'86400'};
+const json = (o, status) => new Response(JSON.stringify(o), {status:status || 200,
+  headers:Object.assign({'Content-Type':'application/json; charset=utf-8', 'Cache-Control':'no-store'}, CORS)});
+
+let ready = false;
+let chain = Promise.resolve();
+function serial(fn){ const p = chain.then(fn, fn); chain = p.catch(() => {}); return p; }
+
+/* run the Apps Script logic on the in-memory workbook, then write what changed */
+async function run(db, fn){
+  return serial(async () => {
+    try{
+      await refresh(db); freshRequest();
+      const out = fn();
+      await flush(db);
+      return out;
+    }catch(e){
+      invalidate();            /* half a request's changes never survive in memory */
+      throw e;
+    }
+  });
+}
+
+export async function onRequest(ctx){
+  const {request, env, params} = ctx;
+  if(request.method === 'OPTIONS') return new Response(null, {status:204, headers:CORS});
+  const db = env.DB;
+  if(!db) return json({ok:false, error:'no database bound'}, 500);
+  if(!ready){ await db.batch(SCHEMA.map(s => db.prepare(s))); ready = true; }
+  configure(env);
+  const url = new URL(request.url);
+  const path = [].concat(params.path || []).join('/');
+
+  try{
+    if(path.startsWith('file/')) return await file(db, path.slice(5));
+    if(path === 'import') return await importTab(db, env, request);
+    if(path === 'admin') return await admin(db, env, request);
+    if(path) return json({ok:false, error:'unknown path'}, 404);
+
+    const parameter = Object.fromEntries(url.searchParams);
+    let out;
+    if(request.method === 'POST'){
+      const contents = await request.text();
+      out = await run(db, () => doPost({postData:{contents, type:'text/plain'}, parameter}));
+    }else{
+      out = await run(db, () => doGet({parameter, queryString:url.search.slice(1)}));
+    }
+    return new Response(out && out.getContent ? out.getContent() : JSON.stringify(out),
+      {headers:Object.assign({'Content-Type':'application/json; charset=utf-8', 'Cache-Control':'no-store'}, CORS)});
+  }catch(e){
+    return json({ok:false, error:String(e && e.message || e)}, 200);
+  }
+}
+
+async function file(db, id){
+  const f = await db.prepare('SELECT mime, data, name FROM files WHERE id = ?').bind(String(id)).first();
+  if(!f) return new Response('not found', {status:404, headers:CORS});
+  const bin = atob(f.data), bytes = new Uint8Array(bin.length);
+  for(let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Response(bytes, {headers:Object.assign({'Content-Type':f.mime || 'application/octet-stream',
+    'Cache-Control':'private, max-age=604800, immutable'}, CORS)});
+}
+
+/* The workbook arrives one tab at a time, in pieces:
+   {key, tab, header, rows:[[…]], first:true|false}. Dates come as {"$d": ms}.
+   The first piece of a tab retires what that tab held before, so the copy can be
+   run again and always leaves exactly what the workbook has. */
+async function importTab(db, env, request){
+  const b = await request.json();
+  if(!env.IMPORT_KEY || b.key !== env.IMPORT_KEY) return json({ok:false, error:'bad import key'}, 403);
+  const tab = String(b.tab || '');
+  if(!tab || !Array.isArray(b.rows)) return json({ok:false, error:'no tab or rows'}, 400);
+  const V = "(SELECT v FROM meta WHERE k='ver')";
+  return serial(async () => {
+    const st = [db.prepare("UPDATE meta SET v = v + 1 WHERE k='ver'")];
+    if(b.first){
+      st.push(db.prepare(`UPDATE rows SET del = 1, data = '[]', ver = ${V} WHERE tab = ? AND del = 0`).bind(tab));
+      st.push(db.prepare(`INSERT INTO tabs(tab, header, ver) VALUES(?, ?, ${V}) ON CONFLICT(tab) DO UPDATE SET header = excluded.header, ver = excluded.ver`)
+        .bind(tab, JSON.stringify(b.header || [])));
+    }
+    for(const r of b.rows) st.push(db.prepare(`INSERT INTO rows(tab, ver, del, data) VALUES(?, ${V}, 0, ?)`).bind(tab, JSON.stringify(r)));
+    if(b.files) for(const f of b.files) st.push(db.prepare('INSERT OR REPLACE INTO files(id, name, mime, data, at) VALUES(?, ?, ?, ?, ?)')
+      .bind(String(f.id), String(f.name || ''), String(f.mime || ''), String(f.data || ''), Date.now()));
+    await db.batch(st);
+    invalidate();
+    const n = await db.prepare('SELECT COUNT(*) n FROM rows WHERE tab = ? AND del = 0').bind(tab).first();
+    return json({ok:true, tab, received:b.rows.length, total:n ? n.n : 0});
+  });
+}
+
+/* A maintenance function from the old editor (setup, activerAdmin, etatDesComptes …),
+   by name, with the administrator's key. Returns what the function returns. */
+async function admin(db, env, request){
+  const b = await request.json();
+  if(!env.ADMIN_KEY || b.key !== env.ADMIN_KEY) return json({ok:false, error:'bad admin key'}, 403);
+  const f = FN[String(b.fn || '')];
+  if(typeof f !== 'function') return json({ok:false, error:'unknown function'}, 400);
+  const out = await run(db, () => f.apply(null, Array.isArray(b.args) ? b.args : []));
+  return json({ok:true, result:out && out.getContent ? JSON.parse(out.getContent()) : out});
+}
+export { pack };
