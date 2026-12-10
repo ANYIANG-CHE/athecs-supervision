@@ -1064,7 +1064,7 @@ tbody tr:hover{background:var(--brand-tint)}
    NACC powered by ICAP Global Health  © 2025-2026
    ===================================================================== */
 const SHEET_ID = '1tmejPIhf6L2mkL7CkZZ_0Sllcz8-So96Qh4v-SewqAo';
-const APP_VERSION = '5.13.0';
+const APP_VERSION = '5.14.0';
 /* The public dashboard. A separate, online-only page: nothing of it is downloaded
    to a phone. Central level can override this per console in Réglages. */
 /* Relative on purpose. dashboard.html sits beside index.html, so this
@@ -1085,7 +1085,9 @@ function apiToken(){ try{ return (DB.d.config.token||'').trim() || API_TOKEN; }c
 /* Google Apps Script Web App URL. Baked in here so every device — including
    supervisors, who cannot open the Super User Console — syncs from first launch.
    A super user can still override it in Console ▸ Paramètres. */
-const DEFAULT_API = 'https://script.google.com/macros/s/AKfycbyAjaQ1yALvefsUxZhvQbUFPo-yXXuDguqV0ni2Iz0UQXENF-uBRNU1I4zrhtQeK-ESbQ/exec';
+/* v5.14.0: the server moved to Cloudflare. The old address still answers (it forwards). */
+const DEFAULT_API = 'https://athecs.pages.dev/api';
+const OLD_API = 'https://script.google.com/macros/s/AKfycbyAjaQ1yALvefsUxZhvQbUFPo-yXXuDguqV0ni2Iz0UQXENF-uBRNU1I4zrhtQeK-ESbQ/exec';
 const LOGO_ICAP = 'data:image/png;base64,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';
 const LOGO_CNLS = 'data:image/png;base64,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';
 const LOGO_CSU  = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAHMAAABgCAMAAAAZ373hAAADAFBMVEXYZSHbmySiWxngn1ZyqaXcLiXSYWHVp6Dp4Jzt1WFlpGSqHSlPZZCnmy+qy6QsICQ4jHdcLh1fijitKk7g4+QZbUFRXy2trsTDvMjUxx0hlj5DOmahcpPHLVkhLWFrTG2RolreeYY3coey4MT8/Pvw4wnQGytzdnAOiEOSlpHq6efS1tFsWUuxt7ByZVRqaWqPhXWLaU/KyciLiYeKeGtTV1HmhyrIIitwVTKqqqmrmY1LOS2xKC6tppXu4y1SRzQqNVVNSUrMxbbr5tTo2tExNjFxhXaRdVaTpZQxJhfXhTQeNWP02S5RZVWqiG6wlHNoSi4JiT6whVYUeULw3RNSVmvHua/2xzEuiE3QiUlPh3CPKCuzKA4qGQ4xd0gYVzN1d4fPOC4rKihZZmiMWEqsiIi0w7bIp5EuSDNVeWm4tXDNeS/QllQiNmKqeUuvqlIdM1p4h4rxx0wSSCwyaUgulVFSSW3GJBk3R21xdViMNS/X49irdm/Ml23qhR0WZjlLeFSQZjnJtpQvk4zOHRgTOCYRdj0Sl0hwl4eUmaWzdzTPxo3c5uQ2VkgRok5oOS6PKQuOamaOlXSrazLHu27qllWVpqisaGja1TMaFgwUJRdUUzdtR09zUx2MRzWPRkmVxqixSDfPxk3q5o4pVjhOhlRMiYdwlHKKVTiPV2+rpGu4tE+4so/PuFHQyXUbKlImK1E1RU+XlFTJuTczVHRyKih1aIxzo5KZt6mpZlG6xcfm1Lny5U8YKippWm1whVGMeYqtWE25tTfGmowudjY2jIZQKSZPOBpPlYuzKE+uNAmvd4ysl0/PyTLZ12/Y1Yva16zsuDT29NhWTIhPZYl1YTewNzauhTbQqKvZ2+EuVYxMOU+VgVSQhaWvSEemmqXQeUXly7ROZzhRlmhwiamPpHavVQi6usbkysjw6G0pS4opaDdKllRwJhZlWodwp3OSNguUaYmSs5exM060SGKpWmWxaBCz1cjRo2na1U31uVAVCgQSNRhSKRxqO1FuSh3m+7ULAAABAHRSTlP/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////fvXoqAAAFnpJREFUeNrlmgdYVNe2xxHsiabelNvve8bj6WfmnJE5M4zTG2FmuOAMRcCRDiKIIlIjYENKFGJA0Sgqir3H3jVq7BpjiS3RJMb03nPz1j5DVTTl3uT77veW0mbG+e3/WmuvvdYWvwG/v/n99zCJR+XE7828ifOi6fdlknXXRI3892AWFpLJW2xgGp5NUgm1K8HSyypPbe9tPPOfZ1Z9lWxrji4pWby4JK6kJJ8JfXHevILS4pkzV61atWHDvqysrPSyU73PnPkPMatI2lYeXZIDFhcXGTlu3OLFjtAXhwUFHfnYP2PMrT5DhgyZNev4hlUrsrJWzKw8Zfy3mSS9OToubsIfwuMGDRoU6bOSOdOBGBgYFDPj44qAkCFPgQF4SMjQJ5/ct29FeiVJ/HpmId3syHlvwpTwQS32z38C8rr2oYKgwIEDBwI0Zsbb3SIk6NChQyV0yDcLV2SlV54682uYhcnNOU0gsJU3aOpUUBoXN+cQQiImwsbEfPzl6ZAQAEpMn+JZx/cB1vhLmaQtrWn4hLhBg25DOrRq5NeBrRYYiKSGDBnaimzhzgK1M+8a266YX5XnNDW9Fx7u86dkgyTkde10n8jAwBapgUFBM/z7RQzpiPRhj2/Yt+Kk8WcygTh8Qk4cQgKrhYpSCPz6YlCQT15gUAfox/6nfanU2WYdX5FuIH4Gs9BW3TQ8Jzw8XOJ0sMi4JkD6XDp+fMx4MN+3iApBHXonFLk4vYt06swk6LTUJqQxPLwjT3Jsqhrlaw/gTJoU49fTz0+CTpo0cOBfwL+nQ4beSYXAblhR2fueTDK7OnX4H8KnTAGZnZlx19UHC4J8iMD7YvwHf/vtYL+YSQN9YlEmbQgJeaoLG3J834pT92Amp6Wm5kwID58SPuh2y1H/UHAOYjg+JibmyJG3g2GDRHR7+8gR+BGogeeOgNIhXbj3qaEgNeu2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';
@@ -1710,7 +1712,7 @@ const DB = {
 
     if(!d.config.dqa) d.config.dqa = {tolPct:5, exactBelow:100, yellowPct:10};
     if(DEMO) d.config.api = '';
-    else if(!d.config.api && typeof DEFAULT_API==='string' && DEFAULT_API) d.config.api = DEFAULT_API;
+    else if((!d.config.api || d.config.api===OLD_API) && typeof DEFAULT_API==='string' && DEFAULT_API) d.config.api = DEFAULT_API;
     if(!d.threads.length){
       d.threads = [{id:'T-GEN', scope:'GENERAL', title:'Annonces régionales — Région de l\'Ouest', created:Date.now()}];
     }
@@ -10669,6 +10671,7 @@ const OB_FOREVER=/form is (closed|archived)|unknown (form|kind)|too large|not se
 function queue(kind, payload){
   /* who queued it, so it is sent under that account even if somebody else signs in
      on this device before it leaves (v5.11.0) */
+  if(kind==='formEntry' && payload && payload.data) fmWithBase(payload);
   DB.d.outbox.push({id:DB.id('OB'), kind, payload, ts:Date.now(), tries:0, uid:DB.d.session||''});
   DB.save();
   if(ONLINE) setTimeout(()=>syncNow(true), 400);
@@ -11135,16 +11138,25 @@ async function pullData(full, deep){
   (j.formEntries || []).forEach(re => {
     if(!re || !re.id) return;
     const i = DB.d.formEntries.findIndex(x => x.id === re.id);
-    if(i < 0){ DB.d.formEntries.push(re); changed++; return; }
+    if(i < 0){ DB.d.formEntries.push(Object.assign({}, re, {base:JSON.stringify(re.data || {})})); changed++; return; }
     const mine = DB.d.formEntries[i];
     /* One page per site, and the newest save stands — here as on the server. A draft
        being typed here is kept only while nobody has saved the page since the last
        keystroke; an untouched-for-days local draft no longer hides a newer submission. */
     const ra = Number(re.at) || 0;
     if(ra < (Number(mine.at) || 0)) return;
+    /* v5.14.0: a page being typed here takes in what others saved, question by
+       question; what is typed here stays on top and goes up at the next save. */
+    if(mine.dirty && mine.base != null && re.data){
+      const before = JSON.stringify(mine.data || {});
+      mine.data = merge3(fmBase(mine) || {}, re.data, mine.data || {}, (me() || {}).name || '', re.by || '');
+      mine.base = JSON.stringify(re.data);
+      if(JSON.stringify(mine.data) !== before) changed++;
+      return;
+    }
     if(mine.status === 'DRAFT' && mine.dirty && !(ra > (Number(mine.typed || mine.at) || 0))) return;
     /* the server does not carry the send-back note; keep the local one */
-    DB.d.formEntries[i] = Object.assign({sentBack: mine.sentBack}, re); changed++;
+    DB.d.formEntries[i] = Object.assign({sentBack: mine.sentBack, cfSeen: mine.cfSeen}, re, {base:JSON.stringify(re.data || {})}); changed++;
   });
   if(Array.isArray(j.formSignatures)) DB.d.formSignatures = j.formSignatures.slice();
   reqMerge(j);
@@ -12555,7 +12567,99 @@ function viewForms(){
 var FM_PICK = '';
 
 /* ------------------------------------------------------------- the filling */
-function viewFormFill(formId, siteId){
+/* =====================================================================
+   ONE PAGE, SEVERAL PEOPLE                                       (v5.14.0)
+
+   A page (mentorship, DQA, DTAA, AHD) can be filled by several people at once,
+   online or not. Each phone remembers the page as it was at its last sync
+   (`base`). When it sends, the server applies only what THIS phone changed, so
+   answers given by others meanwhile stay. Two people changing the same answer:
+   the newest save stands and the page lists both names (data._cf). While a page
+   is open and the phone is online, it says who else has it open.
+   ===================================================================== */
+/* B: what the sender started from, S: what is stored, C: what the sender has now.
+   The same function runs on the server (functions/_lib/server.js). */
+function merge3(B, S, C, who, other){
+  const cf = [], at = Date.now();
+  const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x);
+  const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  function m(b, s, c, path){
+    if(isObj(c) && (isObj(s) || s === undefined) && (isObj(b) || b === undefined)){
+      b = b || {}; s = s || {};
+      const o = {}, keys = {};
+      [b, s, c].forEach(x => Object.keys(x).forEach(k => { keys[k] = 1; }));
+      Object.keys(keys).forEach(k => {
+        if(!path && k === '_cf') return;
+        const v = m(b[k], s[k], c[k], path ? path + '.' + k : k);
+        if(v !== undefined) o[k] = v;
+      });
+      return o;
+    }
+    if(eq(c, b)) return s;
+    if(eq(s, b) || eq(s, c)) return c;
+    cf.push({p:path, was:s === undefined ? null : s, now:c === undefined ? null : c, by:who, over:other, at:at});
+    return c;
+  }
+  const out = m(B || {}, S || {}, C || {}, '');
+  const seen = {}, all = [].concat((S || {})._cf || [], (C || {})._cf || [], cf).filter(x => {
+    const k = JSON.stringify(x); if(seen[k]) return false; seen[k] = 1; return true; });
+  if(all.length) out._cf = all.slice(-30);
+  return out;
+}
+function fmBase(e){ try{ return e && e.base != null ? JSON.parse(e.base) : null; }catch(x){ return null; } }
+/* a page queued for sending carries its base; what it sends becomes the next base */
+function fmWithBase(payload){
+  const e = (DB.d.formEntries || []).filter(x => x.id === payload.id)[0];
+  if(!e || e.base == null) return;
+  payload.base = fmBase(e) || {};
+  e.base = JSON.stringify(payload.data);
+}
+
+let HERE = null, HERE_T = 0;
+function hereOn(){ return !DEMO && !verLt(String((DB.d.config || {}).serverVersion || ''), '6.0.0'); }
+function hereHtml(formId, siteId){
+  const L = LANG === 'fr', id = fmEntryId(formId, siteId), e = fmEntry(formId, siteId);
+  if(!HERE || HERE.id !== id){ HERE = {id, others:[]}; HERE_T = 0; }
+  HERE.hash = location.hash;
+  setTimeout(() => hereTick(), 50);
+  const val = v => v == null || v === '' ? '—' : esc((typeof v === 'object' ? JSON.stringify(v) : String(v)).slice(0, 80));
+  const cf = (((e || {}).data || {})._cf || []).filter(x => (x.at || 0) > Number((e || {}).cfSeen || 0));
+  const box = cf.length ? `<div class="wrap" style="padding-bottom:0"><div class="banner b-warn">
+      <b>${L ? 'Réponses modifiées par deux personnes' : 'Answers changed by two people'}</b>
+      <p class="xs" style="margin:4px 0">${L ? 'La dernière version enregistrée a été gardée. Vérifiez et corrigez si besoin.' : 'The last saved version was kept. Check and correct if needed.'}</p>
+      ${cf.map(x => `<div class="xs">• <b>${esc(String(x.p || '').replace(/^a\.(.+)\.\w+$/, 'Question $1').replace(/^v\.([^.]+).*$/, (L ? 'Indicateur ' : 'Indicator ') + '$1'))}</b> : ${esc(x.by || '?')} → «${val(x.now)}» · ${esc(x.over || '?')} ${L ? 'avait mis' : 'had'} «${val(x.was)}»</div>`).join('')}
+      <button class="btn sec sm" style="margin-top:6px" onclick="hereSeen(${tmJ(formId)},${tmJ(siteId)})">${L ? 'J’ai vérifié' : 'Checked'}</button></div></div>` : '';
+  return `<div id="here-box">${hereOthers()}</div>` + box;
+}
+function hereOthers(){
+  if(!HERE || !HERE.others.length) return '';
+  const L = LANG === 'fr', ago = s => s < 60 ? (L ? 'à l’instant' : 'just now') : Math.round(s / 60) + ' min';
+  return `<div class="wrap" style="padding-bottom:0"><div class="banner b-info">👥 ${L ? 'Aussi ouverte par' : 'Also open by'} <b>${HERE.others.map(o => esc(o.name || o.uid) + ' (' + ago(o.ago) + ')').join(', ')}</b>.
+    ${L ? 'Les réponses de chacun sont fusionnées question par question à l’envoi. Si vous changez la même question, la dernière version enregistrée est gardée et l’écart est signalé.'
+        : 'Everyone’s answers are merged question by question when sent. If you both change the same question, the last saved version is kept and the difference is flagged.'}</div></div>`;
+}
+function hereSeen(formId, siteId){
+  const e = fmEntry(formId, siteId); if(!e) return;
+  e.cfSeen = Math.max(0, ...((e.data || {})._cf || []).map(x => x.at || 0)); DB.save(); render();
+}
+async function hereTick(){
+  if(!HERE || location.hash !== HERE.hash || !ONLINE || !hereOn() || !DB.d.config.api) return;
+  if(Date.now() - HERE_T < 55000) return;
+  HERE_T = Date.now();
+  const u = me() || {}, id = HERE.id;
+  try{
+    const r = await fetch(DB.d.config.api + '?action=here&token=' + encodeURIComponent(apiToken()) + '&entry=' + encodeURIComponent(id)
+      + '&uid=' + encodeURIComponent(u.id || '') + '&name=' + encodeURIComponent(u.name || ''));
+    const j = await r.json();
+    if(!j.ok || !HERE || HERE.id !== id) return;
+    HERE.others = j.others || [];
+    const b = $('#here-box'); if(b) b.innerHTML = hereOthers();
+  }catch(x){}
+}
+setInterval(() => hereTick(), 60000);
+
+function viewFormFill(formId, siteId){ return hereHtml(formId, siteId) + viewFormFill1(formId, siteId); }
+function viewFormFill1(formId, siteId){
   const f0 = fmForms().filter(x => x.id === formId)[0];
   /* a second instrument, answered differently, on the same road */
   if(ahdIs(f0)) return viewAhdFill(formId, siteId);
@@ -12716,7 +12820,7 @@ function fmTouch(formId, siteId){
     const s = (DB.d.sites || []).filter(x => x.id === siteId)[0] || {};
     const u = me() || {};
     e = {id:fmEntryId(formId, siteId), formId, siteId, status:'DRAFT',
-         by:u.name || '', uid:u.id || '', at:Date.now(), dirty:true,
+         by:u.name || '', uid:u.id || '', at:Date.now(), dirty:true, base:'{}',
          data: ahd
            ? {profile:{site:s.facility || '', region:'Ouest', district:s.district || '',
                        partner:'NACC', adate:todayISO(),
@@ -15015,7 +15119,7 @@ function tmTouch(formId, sid){
     const u = me() || {}, f = tmForm(formId);
     const s = (DB.d.sites || []).filter(x => x.id === sid)[0] || {};
     e = {id:fmEntryId(formId, sid), formId, siteId:sid, status:'DRAFT', by:u.name || '', uid:u.id || '',
-         at:Date.now(), dirty:true, data:{}};
+         at:Date.now(), dirty:true, base:'{}', data:{}};
     if(tmDist(f)) e.district = dtaaDistOf(sid);
     DB.d.formEntries.push(e);
     e.data.hd = {date:todayISO(), team:u.name || '', met:'',
@@ -16220,7 +16324,7 @@ function dtaaTouch(formId, sid){
   if(!e){
     const u = me() || {};
     e = {id:fmEntryId(formId, sid), formId, siteId:sid, district:d, status:'DRAFT',
-         by:u.name || '', uid:u.id || '', at:Date.now(), dirty:true, data:{}};
+         by:u.name || '', uid:u.id || '', at:Date.now(), dirty:true, base:'{}', data:{}};
     DB.d.formEntries.push(e);
   }
   const x = e.data || (e.data = {});
