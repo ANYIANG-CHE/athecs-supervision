@@ -1064,7 +1064,7 @@ tbody tr:hover{background:var(--brand-tint)}
    NACC powered by ICAP Global Health  © 2025-2026
    ===================================================================== */
 const SHEET_ID = '1tmejPIhf6L2mkL7CkZZ_0Sllcz8-So96Qh4v-SewqAo';
-const APP_VERSION = '5.12.1';
+const APP_VERSION = '5.13.0';
 /* The public dashboard. A separate, online-only page: nothing of it is downloaded
    to a phone. Central level can override this per console in Réglages. */
 /* Relative on purpose. dashboard.html sits beside index.html, so this
@@ -1634,7 +1634,7 @@ const DB = {
       users:[], sites:[], questions:[], cycles:[], visits:[], answers:{},
       actions:[], threads:[], messages:[], siteReq:[], audit:[], outbox:[],
       /* declarations — a road of its own, shared with nothing above */
-      forms:[], formEntries:[], formSignatures:[],
+      forms:[], formEntries:[], formSignatures:[], requests:[], reqAnswers:[],
       config:{ api:'', dashUrl:'', bands:{green:100,yellow:90}, dqa:{tolPct:5, exactBelow:100, yellowPct:10},
                admins:[], lastSync:null },
       session:null, seq:1
@@ -1647,6 +1647,8 @@ const DB = {
     if(!Array.isArray(d.forms))          d.forms = [];
     if(!Array.isArray(d.formEntries))    d.formEntries = [];
     if(!Array.isArray(d.formSignatures)) d.formSignatures = [];
+    if(!Array.isArray(d.requests))       d.requests = [];
+    if(!Array.isArray(d.reqAnswers))     d.reqAnswers = [];
     /* v5.8.5: a page merely opened here used to hide every later submission of it
        from this device, and the delta pull had already skipped those copies. Ask once
        for everything again, only on a device that holds such a page. */
@@ -2968,6 +2970,7 @@ function render(){
      had 'choose' sitting there for ever, so they landed on the three role
      cards and never saw the front step at all. That is why the page looked
      nothing like the one I showed. */
+  if(onOldHost() && !MOVED_LATER && !DEMO) return paint(viewMoved(), 'none', r);
   if(!LANDED && (!u || canWork(u))) return paint(viewWelcome(), 'none', r);
   if(!u)          return paint(viewLogin(), undefined, r);
   if(!canWork(u)) return paint(viewGate(u), undefined, r);
@@ -2975,6 +2978,7 @@ function render(){
   if(isDistStaff(u)){
     /* district staff: the district's assessments and their messages, nothing of the mentorship */
     if(r[0]==='chat') return paint(viewChat(r[1]), 'chat', r);
+    if(r[0]==='req') return paint(viewReq(r[1]), 'home', r);
     if(r[0]==='fm' && fmVisible().length){
       /* only the district's own instrument, whatever address is typed */
       const fx = fmForms().filter(x => x.id === r[1])[0];
@@ -2989,6 +2993,7 @@ function render(){
     if(r[0]==='report' && mySiteIds().includes((DB.d.visits.find(v=>v.id===r[1])||{}).siteId))
       return paint(viewReport(r[1]), 'home', r);
     if(r[0]==='chat') return paint(viewChat(r[1]), 'chat', r);
+    if(r[0]==='req') return paint(viewReq(r[1]), 'home', r);
     /* A declaration is addressed to a HAT, not to a space. A coordinator who
        carries both and happens to have the facility space open would otherwise
        be bounced back here and would have to work out that they must switch. */
@@ -3012,6 +3017,7 @@ function render(){
     /* declarations — a road of its own; nothing above it is touched */
     case 'tmq': html = viewTmEditor(r[1]); key='home'; break;
     case 'dqar': html = viewDqaReport(r[1], r[2]); key='home'; break;
+    case 'req':  html = viewReq(r[1]); key='home'; break;
     case 'fm':
       /* #/fm chooses · #/fm/<form> opens one · #/fm/<form>/<site> opens a page */
       if(r[1] && r[2]) html = viewFormFill(r[1], r[2]);
@@ -5696,6 +5702,7 @@ function viewHome(){
     <div class="small" style="opacity:.9;margin-top:6px">${T('period')} : <b>${c?esc(cyclePeriodLabel(c)):'—'}</b></div>
   </div>
   ${conflictBanner()}
+  ${workTiles()}
   ${typeof fmHomeCard==='function' ? fmHomeCard() : ''}
   ${dashHomeCard()}
   ${typeof roleRequestCard==='function' ? roleRequestCard() : ''}
@@ -7624,6 +7631,7 @@ function viewSiteHome(){
     ${last?`<div class="small" style="opacity:.92;margin-top:7px">
       ${L?'Dernière supervision':'Last supervision'} : <b>${esc(last.date||'')}</b> · ${pc((last.scores||visitScores(last)).overall.pct)}</div>`:''}
   </div>
+  ${workTiles()}
   ${typeof fmHomeCard==='function' ? fmHomeCard() : ''}
   ${dashHomeCard()}
 
@@ -11139,6 +11147,7 @@ async function pullData(full, deep){
     DB.d.formEntries[i] = Object.assign({sentBack: mine.sentBack}, re); changed++;
   });
   if(Array.isArray(j.formSignatures)) DB.d.formSignatures = j.formSignatures.slice();
+  reqMerge(j);
   /* A page deleted on the server must leave this phone too. Without this it
      would sit here for ever: the row is gone up there, so nothing would ever
      mention it again — the same hole VARCHIVE closes for supervisions. */
@@ -12131,7 +12140,7 @@ function installNeeded(){
    supervision in progress — a supervisor mid-visit has better things to
    read, and the card will still be there afterwards. */
 function installCard(){
-  if(!installNeeded()) return '';
+  if(!installNeeded() || onOldHost()) return '';   /* the old address asks for a new install instead */
   const r = (typeof route==='function') ? route()[0] : 'home';
   if(r !== 'home' && r !== 'visits' && r !== undefined && r !== '') return '';
   const L = LANG==='fr';
@@ -14988,6 +14997,7 @@ function tmGaps(f, e){
     if(a.na && !String(a.c || '').trim()) out.push({it, w:'na'});
     if(it.t === 'ratio' && !a.na && Number(a.n) > Number(a.d)) out.push({it, w:'over'});
   });
+  recGaps(f, e).forEach(id => out.push({it:{id}, w:'reco'}));
   return out;
 }
 function tmMonths(f){
@@ -15064,11 +15074,8 @@ function tmItemHtml(f, formId, sid, it, e, lock){
       <span style="display:flex;gap:8px;align-items:center">${p != null ? `<span class="chip ${band.c}">${tmPctTxt(p)}</span>` : ''}
       ${it.t === 'derived' ? '' : `<label class="xs"><input type="checkbox" ${a.na ? 'checked' : ''} ${lock ? 'disabled' : ''}
         onchange="tmSet(${K(formId)},${K(sid)},${K(it.id)},'na',this.checked)"> N/A</label>`}</span></div>
-    <details ${a.c || a.act || a.na || (p != null && p < 100) ? 'open' : ''} style="margin-top:6px"><summary class="xs">${L ? 'Commentaire et action' : 'Comment and action'}</summary>
+    <details ${a.c || a.na || (p != null && p < 100) ? 'open' : ''} style="margin-top:6px"><summary class="xs">${L ? 'Commentaire' : 'Comment'}</summary>
       <textarea rows="2" placeholder="${L ? 'Commentaire (causes de la performance)' : 'Comment (why this result)'}" ${lock ? 'disabled' : ''} ${h('c', 'this.value')}>${esc(a.c || '')}</textarea>
-      <div class="g3"><input type="text" placeholder="${L ? 'Action corrective' : 'Remediation action'}" value="${esc(a.act || '')}" ${lock ? 'disabled' : ''} ${h('act', 'this.value')}>
-      <input type="text" placeholder="${L ? 'Responsable' : 'Person in charge'}" value="${esc(a.who || '')}" ${lock ? 'disabled' : ''} ${h('who', 'this.value')}>
-      <input type="date" value="${esc(a.due || '')}" ${lock ? 'disabled' : ''} ${h('due', 'this.value')}></div>
     </details></div>`;
 }
 function tmAreasHtml(formId, sid, e, lock){
@@ -15138,17 +15145,19 @@ function viewTmFill0(formId, sid){
     <textarea rows="3" ${lock ? 'disabled' : ''} onchange="tmHd(${K(formId)},${K(sid)},'sw${k}',this.value)">${esc(hd['sw' + k] || '')}</textarea></label>`).join('')}</div>
     <label class="f"><span>${L ? 'Actions menées sur site' : 'On-site actions'}</span><textarea rows="3" ${lock ? 'disabled' : ''}
       onchange="tmHd(${K(formId)},${K(sid)},'onsite',this.value)">${esc(hd.onsite || '')}</textarea></label></div>
+  ${recHtml(f, formId, sid, e, lock)}
   ${tmBar(f, formId, sid, e, st, settled, gaps)}`;
 }
 function tmBar(f, formId, sid, e, st, settled, gaps){
   const L = LANG === 'fr', K = tmJ;
   const mine = fmMayFill(f, sid) && (String(f.status) === 'OPEN' || DEMO);
-  const nOpen = gaps.filter(g => g.w === 'open').length, nNa = gaps.filter(g => g.w === 'na').length, nOver = gaps.filter(g => g.w === 'over').length;
+  const nOpen = gaps.filter(g => g.w === 'open').length, nNa = gaps.filter(g => g.w === 'na').length, nOver = gaps.filter(g => g.w === 'over').length, nReco = gaps.filter(g => g.w === 'reco').length;
   return `<div class="card fmact">
     ${!settled && gaps.length ? `<div class="banner b-warn" style="margin-bottom:8px">${[
       nOpen ? nOpen + (L ? ' question(s) sans réponse' : ' unanswered question(s)') : '',
       nNa ? nNa + (L ? ' N/A sans commentaire' : ' N/A without a comment') : '',
-      nOver ? nOver + (L ? ' numérateur(s) supérieur(s) au dénominateur' : ' numerator(s) above the denominator') : ''].filter(Boolean).join(' · ')}
+      nOver ? nOver + (L ? ' numérateur(s) supérieur(s) au dénominateur' : ' numerator(s) above the denominator') : '',
+      nReco ? nReco + (L ? ' question(s) échouée(s) sans recommandation' : ' failed question(s) without a recommendation') : ''].filter(Boolean).join(' · ')}
       <div class="xs" style="margin-top:4px">${gaps.slice(0, 12).map(g => esc(g.it.id)).join(', ')}${gaps.length > 12 ? '…' : ''}</div></div>` : ''}
     <div class="row">
       ${settled ? (mine && st === 'SUBMITTED' ? `<button class="btn sec" onclick="fmReopen(${K(formId)},${K(sid)})">${L ? 'Modifier la copie soumise' : 'Edit the submitted copy'}</button>` : '')
@@ -15214,19 +15223,22 @@ async function tmXlsx(formId){
     [L ? 'Statut' : 'Status', 'Date', 'Mentors', L ? 'Score global (%)' : 'Overall (%)', L ? 'Appréciation' : 'Rating'],
     cats.map(c => c + ' (%)'), secs.map(s => s.fr + ' (%)'))];
   const det = [['District', L ? 'Unité' : 'Unit', 'N°', 'Question', L ? 'Catégorie' : 'Category', 'Num', 'Den', '%', 'N/A',
-    L ? 'Commentaire' : 'Comment', L ? 'Action' : 'Action', L ? 'Responsable' : 'Responsible', L ? 'Délai' : 'Deadline']];
+    L ? 'Commentaire' : 'Comment']];
+  const rec = [['District', L ? 'Unité' : 'Unit', 'N°', 'Section', L ? 'Constat' : 'Finding', L ? 'Résultat' : 'Result', L ? 'Cause racine' : 'Root cause',
+    L ? 'Action menée sur site' : 'On-site action', L ? 'Recommandation' : 'Recommendation', L ? 'Responsable' : 'Responsible', L ? 'Délai' : 'Deadline', L ? 'Statut' : 'Status']];
   es.forEach(({u, e}) => {
+    recRows(f, e).forEach(r => rec.push([u.district, u.facility].concat(r)));
     const sc = tmScores(f, e), hd = (e.data || {}).hd || {};
     sum.push([u.district].concat(tmDist(f) ? [] : [u.facility], [fmStatus(e), hd.date || '', hd.team || '', r1(sc.all), tmBand(sc.all, L).t],
       cats.map(c => r1(sc.cat[c])), secs.map(s => r1(sc.sec[s.k]))));
     tmItems(f).forEach(it => {
       const a = tmA(e, it.id), dv = it.t === 'derived' ? tmDerived(it, e.data) : null;
       det.push([u.district, u.facility, it.id, it.q, it.cat, dv ? dv.n : (a.n == null ? '' : a.n), dv ? (dv.d == null ? '' : dv.d) : (a.d == null ? '' : a.d),
-        r1(tmPct(it, e)), a.na ? 'N/A' : '', a.c || '', a.act || '', a.who || '', a.due || '']);
+        r1(tmPct(it, e)), a.na ? 'N/A' : '', a.c || '']);
     });
   });
   await xlBook('MentoratTechnique_' + dtaaK(f.id) + '_' + todayISO() + '.xlsx',
-    [{name:L ? 'Synthèse' : 'Summary', rows:sum}, {name:L ? 'Réponses' : 'Answers', rows:det}]);
+    [{name:L ? 'Synthèse' : 'Summary', rows:sum}, {name:L ? 'Réponses' : 'Answers', rows:det}, {name:L ? 'Recommandations' : 'Recommendations', rows:rec}]);
   toast('✓ ' + es.length + (L ? ' page(s) exportée(s)' : ' page(s) exported'), 3000);
 }
 /* A plain workbook: bold navy header row frozen, filter on, one sheet per table. */
@@ -15554,9 +15566,9 @@ function dqaGaps(f, e){
     if(miss) out.push(ind.id + (L ? ' (recomptage)' : ' (recount)'));
     else if(dqaOff(f, e, ind).length && !String(v.why || '').trim()) out.push(ind.id + (L ? ' (écart à expliquer)' : ' (gap to explain)'));
   });
-  if(!dqaArvs(f).length) return out;
   const cm = d.cm || {};
-  if(!cm.na && dqaArvs(f).some(p => dqaN((cm[p.id] || {}).REG) == null)) out.push(L ? 'ARV dispensés (recomptage)' : 'ARVs dispensed (recount)');
+  if(dqaArvs(f).length && !cm.na && dqaArvs(f).some(p => dqaN((cm[p.id] || {}).REG) == null)) out.push(L ? 'ARV dispensés (recomptage)' : 'ARVs dispensed (recount)');
+  recGaps(f, e).forEach(id => out.push(id + (L ? ' (recommandation)' : ' (recommendation)')));
   return out;
 }
 
@@ -15606,7 +15618,7 @@ function viewDqaFill0(formId, sid){
   const lock = settled || String(f.status) !== 'OPEN' && !DEMO || !fmMayFill(f, sid);
   const months = tmMonths(f), gaps = dqaGaps(f, e), hd = d.hd || {};
   const tabs = [['sys', L ? '1. Système' : '1. System'], ['ver', L ? '2. Vérification' : '2. Verification'],
-                ['arv', L ? '3. ARV dispensés' : '3. ARVs dispensed'], ['end', L ? '4. Conclusions' : '4. Conclusions']];
+                ['arv', L ? '3. ARV dispensés' : '3. ARVs dispensed'], ['end', L ? '4. Recommandations' : '4. Recommendations']];
   let body = '';
   if(DQA_TAB === 'sys'){
     const sys = dqaSys(f, e);
@@ -15664,12 +15676,7 @@ function viewDqaFill0(formId, sid){
   }else{
     const area = (k, lab) => `<label class="f"><span>${lab}</span><textarea rows="3" ${lock ? 'disabled' : ''} onchange="tmHd(${K(formId)},${K(sid)},'${k}',this.value)">${esc(hd[k] || '')}</textarea></label>`;
     body = `<div class="card">${area('str', L ? 'Forces' : 'Strengths')}${area('chal', L ? 'Défis' : 'Challenges')}${area('reco', L ? 'Recommandations' : 'Recommendations')}</div>
-      <div class="card"><h3 style="margin:0 0 6px">${L ? 'Plan d\'action' : 'Action plan'}</h3>
-      ${(d.plan || []).map((p, i) => `<div class="g3" style="margin-bottom:6px">${[['p', L ? 'Problème' : 'Issue'], ['a', L ? 'Action' : 'Action'], ['w', L ? 'Responsable' : 'Responsible']].map(([k, t]) =>
-        `<input type="text" placeholder="${t}" value="${esc(p[k] || '')}" ${lock ? 'disabled' : ''} onchange="dqaPlan(${K(formId)},${K(sid)},${i},'${k}',this.value)">`).join('')}
-        <input type="date" value="${esc(p.d || '')}" ${lock ? 'disabled' : ''} onchange="dqaPlan(${K(formId)},${K(sid)},${i},'d',this.value)">
-        ${lock ? '' : `<button class="btn sec sm" onclick="dqaPlan(${K(formId)},${K(sid)},${i},'del')">✕</button>`}</div>`).join('')}
-      ${lock ? '' : `<button class="btn sec sm" onclick="dqaPlan(${K(formId)},${K(sid)},-1)">＋ ${L ? 'Ajouter une action' : 'Add an action'}</button>`}</div>`;
+      ${recHtml(f, formId, sid, e, lock)}`;
   }
   return `<div class="card">
     <button class="btn sec sm" onclick="go('#/fm/${dtaaK(formId)}')">‹ ${L ? 'Retour' : 'Back'}</button>
@@ -15751,8 +15758,7 @@ function viewDqaReport(formId, sid){
   <div class="card"><h3 style="margin:0 0 6px">${L ? '4. Forces, défis et recommandations' : '4. Strengths, challenges and recommendations'}</h3>
     ${[['str', L ? 'Forces' : 'Strengths'], ['chal', L ? 'Défis' : 'Challenges'], ['reco', L ? 'Recommandations' : 'Recommendations']].map(([k, t]) =>
       `<p class="small" style="margin:0 0 8px"><b>${t}</b><br>${esc(hd[k] || '—').replace(/\n/g, '<br>')}</p>`).join('')}</div>
-  ${(d.plan || []).length ? `<div class="card"><h3 style="margin:0 0 6px">${L ? '5. Plan d\'action' : '5. Action plan'}</h3><div class="tw"><table><thead><tr><th>${L ? 'Problème' : 'Issue'}</th><th>Action</th><th>${L ? 'Responsable' : 'Responsible'}</th><th>${L ? 'Délai' : 'Deadline'}</th></tr></thead>
-    <tbody>${d.plan.map(p => `<tr><td>${esc(p.p || '')}</td><td>${esc(p.a || '')}</td><td>${esc(p.w || '')}</td><td>${esc(p.d || '')}</td></tr>`).join('')}</tbody></table></div></div>` : ''}`;
+  ${recReport(f, e, L ? '5. Recommandations et plan d\'action' : '5. Recommendations and action plan')}`;
 }
 
 /* ------------------------------------------------------------------ list, export, admin */
@@ -15787,7 +15793,10 @@ async function dqaXlsx(formId){
     .concat(srcs.map(s => (DQA_SRC[s] || s)), srcs.map(s => 'VF ' + s + ' (%)'), [L ? 'Explication' : 'Explanation'])];
   const det = [['District', L ? 'Formation sanitaire' : 'Facility', L ? 'Indicateur' : 'Indicator', L ? 'Mois' : 'Month', L ? 'Âge' : 'Age', L ? 'Source' : 'Source', L ? 'Valeur' : 'Value']];
   const sys = [['District', L ? 'Formation sanitaire' : 'Facility'].concat((f.layout.sections || []).map(s => s.fr + ' (/3)'))];
+  const rec = [['District', L ? 'Unité' : 'Unit', 'N°', 'Section', L ? 'Constat' : 'Finding', L ? 'Résultat' : 'Result', L ? 'Cause racine' : 'Root cause',
+    L ? 'Action menée sur site' : 'On-site action', L ? 'Recommandation' : 'Recommendation', L ? 'Responsable' : 'Responsible', L ? 'Délai' : 'Deadline', L ? 'Statut' : 'Status']];
   es.forEach(({u, e}) => {
+    recRows(f, e).forEach(r => rec.push([u.district, u.facility].concat(r)));
     const d = e.data || {}, sy = dqaSys(f, e);
     sys.push([u.district, u.facility].concat((f.layout.sections || []).map(s => sy[s.k] == null ? '' : Math.round(sy[s.k] * 10) / 10)));
     dqaInds(f).forEach(ind => {
@@ -15800,7 +15809,7 @@ async function dqaXlsx(formId){
     });
   });
   await xlBook('DQA_' + dtaaK(f.id) + '_' + todayISO() + '.xlsx',
-    [{name:L ? 'Facteurs de vérification' : 'Verification factors', rows:vf}, {name:L ? 'Système' : 'System', rows:sys}, {name:L ? 'Données détaillées' : 'Detailed data', rows:det}]);
+    [{name:L ? 'Facteurs de vérification' : 'Verification factors', rows:vf}, {name:L ? 'Système' : 'System', rows:sys}, {name:L ? 'Données détaillées' : 'Detailed data', rows:det}, {name:L ? 'Recommandations' : 'Recommendations', rows:rec}]);
   toast('✓ ' + es.length + (L ? ' site(s) exporté(s)' : ' site(s) exported'), 3000);
 }
 function dqaOpenPeriod(fy, q, key, months){
@@ -15813,6 +15822,334 @@ function dqaOpenPeriod(fy, q, key, months){
   DB.d.forms = (DB.d.forms || []).concat([f]); tmPublish(f);
   return 1;
 }
+
+/* ------------------------------------------------------------------ recommendations
+   Same rule as the supervision visit's action plan: every failed question appears
+   here by itself — root cause, action taken on site, recommendation (required),
+   responsible, deadline, follow-up status — and other observed issues can be added.
+   Mentorship: a scored question under 100 %. DQA: a system question under 3, or an
+   indicator with a month outside the acceptable range. The fields live on the
+   question's own answer, so a question that stops failing keeps nothing orphaned. */
+function recFailed(f, e){
+  const L = LANG === 'fr', out = [];
+  if(!e) return out;
+  if(dqaIs(f)){
+    const a = (e.data || {}).a || {};
+    (f.layout.sections || []).forEach(s => (s.items || []).filter(it => !it.retired).forEach(it => {
+      const x = a[it.id] || {};
+      if(!x.na && dqaN(x.n) != null && Number(x.n) < 3) out.push({k:'a', id:it.id, sec:s.fr, q:it.q, res:x.n + ' / 3', x});
+    }));
+    dqaInds(f).forEach(ind => {
+      const v = ((e.data || {}).v || {})[ind.id] || {};
+      const off = v.na ? [] : dqaOff(f, e, ind);
+      if(off.length) out.push({k:'v', id:ind.id, sec:L ? 'Vérification des données' : 'Data verification', q:ind.l || ind.id,
+        res:off.slice(0, 3).map(o => (DQA_SRC[o.s] || o.s) + ' ' + dqaVfTxt(o.p)).join(' · ') + (off.length > 3 ? '…' : ''), x:v});
+    });
+    return out;
+  }
+  const secOf = {}; (f.layout.sections || []).forEach(s => (s.items || []).forEach(it => { secOf[it.id] = s.fr; }));
+  tmItems(f).forEach(it => {
+    const p = tmPct(it, e), x = tmA(e, it.id);
+    if(p != null && p < 100 && !x.na) out.push({k:'a', id:it.id, sec:secOf[it.id], q:it.q, res:tmPctTxt(p), x});
+  });
+  return out;
+}
+function recGaps(f, e){ return recFailed(f, e).filter(r => !String(r.x.reco || '').trim()).map(r => r.id); }
+function recSet(formId, sid, k, id, field, val){
+  if(k === 'v'){ const e = dqaTouch(formId, sid); e.data.v[id] = Object.assign({}, e.data.v[id]); e.data.v[id][field] = val; DB.save(); render(); }
+  else tmSet(formId, sid, id, field, val);
+}
+function recHtml(f, formId, sid, e, lock){
+  const L = LANG === 'fr', K = tmJ, rows = recFailed(f, e), plan = ((e || {}).data || {}).plan || [], d = lock ? 'disabled' : '';
+  const miss = rows.filter(r => !String(r.x.reco || '').trim()).length;
+  const st = (v, on) => `<select ${d} onchange="${on}">${[['OPEN', L ? 'Non résolu' : 'Unresolved'], ['ONGOING', L ? 'En cours' : 'Ongoing'], ['RESOLVED', L ? 'Résolu' : 'Resolved']]
+    .map(o => `<option value="${o[0]}" ${(v || 'OPEN') === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select>`;
+  const card = r => { const on = (fl, v) => `recSet(${K(formId)},${K(sid)},'${r.k}',${K(r.id)},'${fl}',${v})`;
+    return `<div class="tm-it"><div class="row" style="gap:6px;align-items:center"><span class="chip n">${esc(r.id)} · ${esc(r.sec || '')}</span><span class="chip r">${esc(r.res)}</span></div>
+      <div class="small" style="margin:4px 0 6px">${esc(r.q)}</div>
+      <label class="f"><span>${L ? 'Cause racine' : 'Root cause'}</span><textarea rows="2" ${d} onchange="${on('root', 'this.value')}">${esc(r.x.root || r.x.c || '')}</textarea></label>
+      <label class="f"><span>${L ? 'Action menée sur site' : 'Action taken on site'}</span><textarea rows="1" ${d} onchange="${on('act', 'this.value')}">${esc(r.x.act || '')}</textarea></label>
+      <label class="f"><span>${L ? 'Recommandation' : 'Recommendation'} *</span><textarea rows="2" ${d} onchange="${on('reco', 'this.value')}">${esc(r.x.reco || '')}</textarea></label>
+      <div class="g3"><input type="text" placeholder="${L ? 'Responsable (nom / fonction)' : 'Responsible (name / function)'}" value="${esc(r.x.who || '')}" ${d} onchange="${on('who', 'this.value')}">
+        <input type="date" value="${esc(r.x.due || '')}" ${d} onchange="${on('due', 'this.value')}">${st(r.x.st, on('st', 'this.value'))}</div></div>`; };
+  const free = (p, i) => { const on = (k, v) => `dqaPlan(${K(formId)},${K(sid)},${i},'${k}',${v})`;
+    return `<div class="tm-it"><div class="row" style="justify-content:space-between"><span class="chip a">${L ? 'Problème observé (non évalué)' : 'Observed issue (not assessed)'}</span>
+      ${lock ? '' : `<button class="btn sec sm" onclick="${on('del', 'null')}">✕</button>`}</div>
+      <label class="f"><span>${L ? 'Problème / cause racine' : 'Issue / root cause'}</span><textarea rows="2" ${d} onchange="${on('p', 'this.value')}">${esc(p.p || '')}</textarea></label>
+      <label class="f"><span>${L ? 'Recommandation' : 'Recommendation'}</span><textarea rows="2" ${d} onchange="${on('a', 'this.value')}">${esc(p.a || '')}</textarea></label>
+      <div class="g3"><input type="text" placeholder="${L ? 'Responsable' : 'Responsible'}" value="${esc(p.w || '')}" ${d} onchange="${on('w', 'this.value')}">
+        <input type="date" value="${esc(p.d || '')}" ${d} onchange="${on('d', 'this.value')}">${st(p.st, on('st', 'this.value'))}</div></div>`; };
+  return `<div class="card"><div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">${L ? 'Recommandations et plan d\'action' : 'Recommendations and action plan'}</h3>
+      <span class="chip ${miss ? 'a' : 'g'}">${rows.length + plan.length} ${L ? 'recommandation(s)' : 'recommendation(s)'}</span></div>
+    <p class="xs muted" style="margin:2px 0 8px">${L ? 'Chaque question échouée apparaît ici automatiquement. La recommandation est obligatoire avant de soumettre.' : 'Every failed question appears here by itself. A recommendation is required before submitting.'}</p>
+    ${miss ? `<div class="banner b-warn" style="margin-bottom:8px"><b>${miss}</b> ${L ? 'question(s) échouée(s) sans recommandation.' : 'failed question(s) without a recommendation.'}</div>` : ''}
+    ${rows.map(card).join('') || `<p class="small muted">${L ? 'Aucune question échouée pour l\'instant.' : 'No failed question so far.'}</p>`}
+    ${plan.map(free).join('')}
+    ${lock ? '' : `<button class="btn sec sm" style="margin-top:6px" onclick="dqaPlan(${K(formId)},${K(sid)},-1)">＋ ${L ? 'Ajouter un autre problème observé (non évalué)' : 'Add another observed issue (not assessed)'}</button>`}</div>`;
+}
+function recReport(f, e, title){
+  const L = LANG === 'fr', rows = recRows(f, e);
+  if(!rows.length) return '';
+  return `<div class="card"><h3 style="margin:0 0 6px">${title}</h3><div class="tw"><table><thead><tr><th>N°</th><th>${L ? 'Constat' : 'Finding'}</th><th>${L ? 'Cause racine' : 'Root cause'}</th>
+    <th>${L ? 'Recommandation' : 'Recommendation'}</th><th>${L ? 'Responsable' : 'Responsible'}</th><th>${L ? 'Délai' : 'Deadline'}</th><th>${L ? 'Statut' : 'Status'}</th></tr></thead>
+    <tbody>${rows.map(r => `<tr><td>${esc(r[0])}</td><td class="small">${esc(r[2] || r[1])}${r[3] ? ' <b>' + esc(r[3]) + '</b>' : ''}</td><td class="small">${esc(r[4])}</td>
+      <td class="small"><b>${esc(r[6])}</b>${r[5] ? '<br><span class="xs muted">' + (L ? 'Sur site : ' : 'On site: ') + esc(r[5]) + '</span>' : ''}</td><td class="xs">${esc(r[7])}</td><td class="xs">${esc(r[8])}</td><td class="xs">${esc(r[9])}</td></tr>`).join('')}</tbody></table></div></div>`;
+}
+function recRows(f, e){
+  /* for reports and Excel: [id, section, question, result, root, onsite, reco, who, due, status] */
+  const L = LANG === 'fr', stl = s => ({ONGOING:L ? 'En cours' : 'Ongoing', RESOLVED:L ? 'Résolu' : 'Resolved'})[s] || (L ? 'Non résolu' : 'Unresolved');
+  return recFailed(f, e).map(r => [r.id, r.sec || '', r.q, r.res, r.x.root || r.x.c || '', r.x.act || '', r.x.reco || '', r.x.who || '', r.x.due || '', stl(r.x.st)])
+    .concat((((e || {}).data || {}).plan || []).map(p => ['—', L ? 'Problème observé' : 'Observed issue', '', '', p.p || '', '', p.a || '', p.w || '', p.d || '', stl(p.st)]));
+}
+
+/* =====================================================================
+   ROUTINE REQUESTS                                              (v5.13.0)
+   A short, dated ask outside the quarterly cycle ("update the AHD tracker by
+   Friday"). Only console accounts create one; it goes to account types,
+   optionally narrowed to districts. Each person answers once (text, number,
+   yes/no or a photo), offline if need be; the sender accepts or sends back.
+   Needs the server script 5.9.0 or later: older servers do not know the kinds.
+   ===================================================================== */
+const REQ_ROLES = [['SUPERVISOR', 'Superviseurs (Cordo, Major)', 'Supervisors (Cordo, Major)'], ['SITE', 'Personnel des FOSA', 'Facility staff'],
+                   ['DISTRICT', 'Équipes de district', 'District teams'], ['SUPER', 'Super utilisateurs', 'Super users']];
+const REQ_TYPES = [['text', 'Texte', 'Text'], ['number', 'Nombre', 'Number'], ['yn', 'Oui / Non', 'Yes / No'], ['photo', 'Photo', 'Photo']];
+let REQ_NEW = null;
+function reqOn(){ return DEMO || !verLt(String((DB.d.config || {}).serverVersion || ''), '5.9.0'); }
+function reqs(){ return Array.isArray(DB.d.requests) ? DB.d.requests : (DB.d.requests = []); }
+function reqAns(){ return Array.isArray(DB.d.reqAnswers) ? DB.d.reqAnswers : (DB.d.reqAnswers = []); }
+function reqMineTo(r, u){
+  u = u || me(); if(!u) return false;
+  if((r.toUids || []).includes(u.id)) return true;
+  const roles = r.toRoles || [], role = String(u.role || '').toUpperCase();
+  if(!(roles.includes(role) || (isDual(u) && (roles.includes('SUPERVISOR') || roles.includes('SITE'))))) return false;
+  const ds = r.toDistricts || [];
+  if(!ds.length) return true;
+  const mine = Array.isArray(u.districts) ? u.districts : scopeList(u.districts || '');
+  return mine.length ? mine.some(d => ds.includes(d)) : role === 'SUPER';
+}
+function reqLate(r){ return r.deadline && r.deadline < today() && r.status === 'OPEN'; }
+function reqAnswerOf(reqId, uid){ return reqAns().filter(a => a.reqId === reqId && a.uid === uid)[0] || null; }
+/* who should answer, as far as this phone knows the roster */
+function reqExpected(r){ return (DB.d.users || []).filter(u => u.id && String(u.status || '').toUpperCase() !== 'REFUSED' && reqMineTo(r, u)); }
+function reqTodo(){
+  const u = me(); if(!u || !reqOn()) return [];
+  return reqs().filter(r => r.status === 'OPEN' && reqMineTo(r, u))
+    .filter(r => { const a = reqAnswerOf(r.id, u.id); return !a || a.status === 'RETURNED'; });
+}
+function reqStChip(st, L){
+  return st === 'ACCEPTED' ? `<span class="chip g">${L ? 'Acceptée' : 'Accepted'}</span>`
+    : st === 'RETURNED' ? `<span class="chip r">${L ? 'Renvoyée' : 'Sent back'}</span>`
+    : st === 'SENT' ? `<span class="chip a">${L ? 'Envoyée' : 'Sent'}</span>` : `<span class="chip n">${L ? 'À répondre' : 'To answer'}</span>`;
+}
+function viewReq(id){
+  const L = LANG === 'fr', u = me();
+  if(!reqOn()) return `<div class="banner b-warn">${L ? 'Les demandes de routine arrivent avec la prochaine mise à jour du serveur.' : 'Routine requests come with the next server update.'}</div>`;
+  if(id === 'new') return viewReqNew();
+  if(id) return viewReqOne(id);
+  const con = isSlot(u);
+  const toMe = reqs().filter(r => r.status !== 'DELETED' && reqMineTo(r, u) && r.byUid !== u.id)
+    .sort((a, b) => String(a.deadline || '9').localeCompare(String(b.deadline || '9')));
+  const sent = reqs().filter(r => r.status !== 'DELETED' && (r.byUid === u.id || (con && (me() || {}).role === 'ADMIN')))
+    .sort((a, b) => (b.at || 0) - (a.at || 0));
+  const row = (r, mine) => {
+    const a = reqAnswerOf(r.id, u.id), ex = reqExpected(r), got = reqAns().filter(x => x.reqId === r.id);
+    return `<div class="item" onclick="go('#/req/${dtaaK(r.id)}')" style="cursor:pointer"><div style="min-width:0"><b>${esc(r.title)}</b>
+      <div class="xs muted">${r.deadline ? (L ? 'Pour le ' : 'Due ') + esc(r.deadline) : ''}${reqLate(r) ? ` · <b style="color:var(--bad)">${L ? 'en retard' : 'late'}</b>` : ''}
+        ${mine ? ' · ' + got.length + (ex.length ? ' / ' + ex.length : '') + (L ? ' réponse(s)' : ' answer(s)') : ' · ' + esc(r.by || '')}${r.status === 'CLOSED' ? ' · ' + (L ? 'close' : 'closed') : ''}</div></div>
+      ${mine ? '' : reqStChip(a ? a.status : '', L)}</div>`; };
+  return `<div class="card"><div class="spread"><h2 style="margin:0">${L ? 'Demandes de routine' : 'Routine requests'}</h2>
+      ${con ? `<button class="btn sm" onclick="REQ_NEW=null;go('#/req/new')">＋ ${L ? 'Nouvelle demande' : 'New request'}</button>` : ''}</div>
+    <p class="xs muted" style="margin:4px 0 0">${L ? 'Une demande courte et datée, hors du cycle trimestriel. Vous pouvez répondre hors connexion : la réponse part à la prochaine synchronisation.' : 'A short, dated ask outside the quarterly cycle. You can answer offline: the answer goes at the next sync.'}</p></div>
+  ${toMe.length || !con ? `<div class="card"><h3 style="margin:0 0 6px">${L ? 'Pour moi' : 'For me'}</h3><div class="list">${toMe.map(r => row(r, false)).join('') || `<p class="small muted">${L ? 'Aucune demande.' : 'No request.'}</p>`}</div></div>` : ''}
+  ${con ? `<div class="card"><h3 style="margin:0 0 6px">${L ? 'Envoyées' : 'Sent'}</h3><div class="list">${sent.map(r => row(r, true)).join('') || `<p class="small muted">${L ? 'Aucune demande envoyée.' : 'No request sent.'}</p>`}</div></div>` : ''}`;
+}
+function viewReqNew(){
+  const L = LANG === 'fr';
+  if(!isSlot(me())) return `<div class="banner b-err">${L ? 'Réservé aux comptes console.' : 'Console accounts only.'}</div>`;
+  const n = REQ_NEW || (REQ_NEW = {title:'', body:'', type:'text', deadline:'', toRoles:['SUPERVISOR'], toDistricts:[]});
+  const mine = myDistricts();
+  const ds = [...new Set((DB.d.sites || []).map(s => s.district).filter(Boolean))].filter(d => !mine || mine.includes(d)).sort();
+  const ck = (arr, v, k) => `<label class="small" style="display:inline-flex;gap:4px;margin:0 10px 4px 0"><input type="checkbox" ${arr.includes(v) ? 'checked' : ''}
+    onchange="reqNewTick('${k}',${tmJ(v)},this.checked)"> ${esc(k === 'toRoles' ? (REQ_ROLES.find(x => x[0] === v) || [])[L ? 1 : 2] : v)}</label>`;
+  const ex = reqExpected(n);
+  return `<div class="card"><button class="btn sec sm" onclick="go('#/req')">‹ ${L ? 'Retour' : 'Back'}</button>
+    <h2 style="margin:8px 0">${L ? 'Nouvelle demande' : 'New request'}</h2>
+    <label class="f"><span>${L ? 'Demande (courte)' : 'Ask (short)'} *</span><input type="text" maxlength="300" value="${esc(n.title)}" oninput="REQ_NEW.title=this.value"></label>
+    <label class="f"><span>${L ? 'Détails' : 'Details'}</span><textarea rows="3" oninput="REQ_NEW.body=this.value">${esc(n.body)}</textarea></label>
+    <div class="g2"><label class="f"><span>${L ? 'Type de réponse' : 'Answer type'}</span><select onchange="REQ_NEW.type=this.value">${REQ_TYPES.map(t => `<option value="${t[0]}" ${n.type === t[0] ? 'selected' : ''}>${L ? t[1] : t[2]}</option>`).join('')}</select></label>
+      <label class="f"><span>${L ? 'Date limite' : 'Deadline'} *</span><input type="date" value="${esc(n.deadline)}" onchange="REQ_NEW.deadline=this.value"></label></div>
+    <div class="f"><span>${L ? 'Destinataires' : 'Recipients'} *</span><div>${REQ_ROLES.map(r => ck(n.toRoles, r[0], 'toRoles')).join('')}</div></div>
+    <div class="f"><span>${L ? 'Districts (aucun coché = tous ceux de votre périmètre)' : 'Districts (none ticked = all in your scope)'}</span><div>${ds.map(d => ck(n.toDistricts, d, 'toDistricts')).join('')}</div></div>
+    ${(DB.d.users || []).length ? `<p class="xs muted">${ex.length} ${L ? 'personne(s) concernée(s) d\'après la liste des comptes de ce téléphone.' : 'person(s) concerned, from the accounts this phone knows.'}</p>` : ''}
+    <button class="btn" onclick="reqCreate()">${L ? 'Envoyer la demande' : 'Send the request'}</button></div>`;
+}
+function reqNewTick(k, v, on){
+  const a = REQ_NEW[k]; const i = a.indexOf(v);
+  if(on && i < 0) a.push(v); if(!on && i >= 0) a.splice(i, 1); render();
+}
+function reqCreate(){
+  const L = LANG === 'fr', n = REQ_NEW, u = me();
+  if(!isSlot(u)) return;
+  if(!String(n.title || '').trim() || !n.deadline || !n.toRoles.length) return toast(L ? 'Demande, date limite et destinataires sont obligatoires' : 'Ask, deadline and recipients are required', 3500);
+  /* a district console with no district ticked sends to its own districts, never to the region */
+  const mine = myDistricts();
+  const toDistricts = n.toDistricts.length ? n.toDistricts.slice() : (mine ? mine.slice() : []);
+  const r = {id:DB.id('RQ'), title:n.title.trim(), body:n.body || '', type:n.type, deadline:n.deadline, toRoles:n.toRoles.slice(), toDistricts,
+             toUids:[], status:'OPEN', by:u.name || '', byUid:u.id, at:Date.now(), updated:Date.now()};
+  reqs().push(r); DB.save(); queue('request', r); audit('REQ_NEW', 'request', r.title.slice(0, 60));
+  REQ_NEW = null; toast('✓ ' + (L ? 'Demande envoyée' : 'Request sent'), 3000); go('#/req/' + dtaaK(r.id));
+}
+function reqClose(id, st){
+  const r = reqs().find(x => x.id === id); if(!r) return;
+  r.status = st; r.updated = Date.now(); DB.save(); queue('request', r); render();
+}
+function viewReqOne(id){
+  const L = LANG === 'fr', u = me(), r = reqs().find(x => dtaaK(x.id) === id);
+  if(!r) return `<div class="banner b-err">${L ? 'Demande introuvable sur ce téléphone.' : 'Request not on this device.'}</div>`;
+  const sender = r.byUid === u.id || (me() || {}).role === 'ADMIN';
+  const head = `<div class="card"><button class="btn sec sm" onclick="go('#/req')">‹ ${L ? 'Demandes' : 'Requests'}</button>
+    <h2 style="margin:8px 0 2px">${esc(r.title)}</h2>
+    <div class="small muted">${esc(r.by || '')} · ${L ? 'pour le ' : 'due '}<b>${esc(r.deadline || '—')}</b>${reqLate(r) ? ` · <b style="color:var(--bad)">${L ? 'en retard' : 'late'}</b>` : ''}
+      · ${esc((REQ_TYPES.find(t => t[0] === r.type) || [])[L ? 1 : 2] || r.type)}${r.status === 'CLOSED' ? ' · ' + (L ? 'close' : 'closed') : ''}</div>
+    ${r.body ? `<p class="small" style="margin:8px 0 0;white-space:pre-wrap">${esc(r.body)}</p>` : ''}</div>`;
+  let body = '';
+  if(reqMineTo(r, u) && r.byUid !== u.id){
+    const a = reqAnswerOf(r.id, u.id) || {};
+    const lock = r.status !== 'OPEN' || a.status === 'ACCEPTED' || (a.status === 'SENT' && !a.edit);
+    const K = tmJ(r.id);
+    let inp;
+    if(r.type === 'yn') inp = `<div class="row" style="gap:6px">${[['Oui', L ? 'Oui' : 'Yes'], ['Non', L ? 'Non' : 'No']].map(([v, t]) =>
+      `<button class="btn sm ${a.value === v ? '' : 'sec'}" ${lock ? 'disabled' : ''} onclick="reqDraft(${K},'value','${v}')">${t}</button>`).join('')}</div>`;
+    else if(r.type === 'photo') inp = `${a.photo || a.file ? `<p class="small">📷 ${a.photo ? (L ? 'Photo prête à partir' : 'Photo ready to send') : `<a href="${esc(a.file)}" target="_blank" rel="noopener">${L ? 'Photo envoyée' : 'Photo sent'}</a>`}</p>` : ''}
+      ${lock ? '' : `<input type="file" accept="image/*" capture="environment" onchange="reqPhoto(${K},this.files[0])">`}`;
+    else inp = `<input type="${r.type === 'number' ? 'number' : 'text'}" ${r.type === 'number' ? 'inputmode="decimal"' : ''} value="${esc(a.value || '')}" ${lock ? 'disabled' : ''} onchange="reqDraft(${K},'value',this.value)">`;
+    body = `<div class="card"><div class="spread"><h3 style="margin:0">${L ? 'Ma réponse' : 'My answer'}</h3>${reqStChip(a.status || '', L)}</div>
+      ${a.status === 'RETURNED' && a.note ? `<div class="banner b-err" style="margin:6px 0">${L ? 'Renvoyée' : 'Sent back'} : ${esc(a.note)}</div>` : ''}
+      <div class="f" style="margin-top:8px"><span>${L ? 'Réponse' : 'Answer'} *</span>${inp}</div>
+      <label class="f"><span>${L ? 'Commentaire' : 'Comment'}</span><textarea rows="2" ${lock ? 'disabled' : ''} onchange="reqDraft(${K},'comment',this.value)">${esc(a.comment || '')}</textarea></label>
+      ${lock ? (a.status === 'SENT' && r.status === 'OPEN' ? `<button class="btn sec" onclick="reqDraft(${K},'edit',true)">${L ? 'Modifier ma réponse' : 'Edit my answer'}</button>` : '')
+        : `<button class="btn" onclick="reqSend(${K})">${L ? 'Envoyer ma réponse' : 'Send my answer'}</button>`}</div>`;
+  }
+  if(sender || isSlot(u)){
+    const got = reqAns().filter(x => x.reqId === r.id), ex = reqExpected(r);
+    const missing = ex.filter(p => !got.some(a => a.uid === p.id));
+    body += `<div class="card"><div class="spread"><h3 style="margin:0">${L ? 'Réponses' : 'Answers'} · ${got.length}${ex.length ? ' / ' + ex.length : ''}</h3>
+        ${sender ? (r.status === 'OPEN' ? `<button class="btn sec sm" onclick="reqClose(${tmJ(r.id)},'CLOSED')">${L ? 'Clore la demande' : 'Close the request'}</button>`
+          : `<button class="btn sec sm" onclick="reqClose(${tmJ(r.id)},'OPEN')">${L ? 'Rouvrir' : 'Reopen'}</button>`) : ''}</div>
+      <div class="tw"><table><thead><tr><th>${L ? 'Personne' : 'Person'}</th><th>${L ? 'Réponse' : 'Answer'}</th><th>${L ? 'Statut' : 'Status'}</th><th></th></tr></thead><tbody>
+      ${got.map(a => `<tr><td>${esc(a.name || a.uid)}<div class="xs muted">${a.at ? new Date(a.at).toLocaleDateString() : ''}</div></td>
+        <td class="small">${a.file ? `<a href="${esc(a.file)}" target="_blank" rel="noopener">📷 ${L ? 'photo' : 'photo'}</a> ` : ''}${esc(a.value || '')}${a.comment ? `<div class="xs muted">${esc(a.comment)}</div>` : ''}</td>
+        <td>${reqStChip(a.status, L)}${a.note ? `<div class="xs muted">${esc(a.note)}</div>` : ''}</td>
+        <td style="white-space:nowrap">${sender && a.status === 'SENT' ? `<button class="btn ok sm" onclick="reqReview(${tmJ(a.id)},'ACCEPTED')">✓</button>
+          <button class="btn sec sm" onclick="reqReview(${tmJ(a.id)},'RETURNED')">↩</button>` : ''}</td></tr>`).join('')
+        || `<tr><td colspan="4" class="small muted">${L ? 'Aucune réponse pour l\'instant.' : 'No answer yet.'}</td></tr>`}</tbody></table></div>
+      ${missing.length ? `<p class="xs muted" style="margin-top:6px"><b>${L ? 'Pas encore répondu' : 'Not answered yet'} (${missing.length}) :</b> ${missing.map(p => esc(p.name || p.id)).join(', ')}</p>` : ''}</div>`;
+  }
+  return head + body;
+}
+function reqDraft(reqId, k, v){
+  const u = me(); let a = reqAnswerOf(reqId, u.id);
+  if(!a){ a = {id:reqId + '-' + u.id, reqId, uid:u.id, name:u.name || '', value:'', comment:'', status:''}; reqAns().push(a); }
+  a[k] = v; a.dirty = true; DB.save(); render();
+}
+async function reqPhoto(reqId, file){
+  if(!file) return;
+  /* a register page, not a poster: 1600 px on the long side is legible and a tenth of the weight */
+  const url = await fileToB64(file);
+  const img = new Image(); img.src = url; await img.decode().catch(() => {});
+  const k = Math.min(1, 1600 / Math.max(img.width || 1, img.height || 1));
+  const c = document.createElement('canvas'); c.width = Math.round((img.width || 1) * k); c.height = Math.round((img.height || 1) * k);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  reqDraft(reqId, 'photo', c.toDataURL('image/jpeg', 0.8));
+}
+function reqSend(reqId){
+  const L = LANG === 'fr', u = me(), r = reqs().find(x => x.id === reqId), a = reqAnswerOf(reqId, u.id);
+  if(!r || !a) return toast(L ? 'Répondez d\'abord' : 'Answer first', 2500);
+  if(r.type === 'photo' ? !(a.photo || a.file) : !String(a.value || '').trim()) return toast(L ? 'La réponse est vide' : 'The answer is empty', 2500);
+  a.status = 'SENT'; a.at = Date.now(); a.note = ''; delete a.edit; a.dirty = false; DB.save();
+  queue('reqAnswer', {id:a.id, reqId, uid:u.id, name:u.name || '', value:a.value || '', comment:a.comment || '', photo:a.photo || '', at:a.at});
+  toast('✓ ' + (L ? 'Réponse enregistrée' : 'Answer saved') + (ONLINE ? '' : (L ? ' — elle partira à la prochaine connexion' : ' — it goes at the next connection')), 3500);
+  render();
+}
+function reqReview(ansId, st){
+  const L = LANG === 'fr', a = reqAns().find(x => x.id === ansId); if(!a) return;
+  let note = '';
+  if(st === 'RETURNED'){ note = prompt(L ? 'Pourquoi la renvoyer ?' : 'Why send it back?') || ''; if(!note.trim()) return; }
+  a.status = st; a.note = note; DB.save(); queue('reqReview', {id:ansId, status:st, note}); render();
+}
+/* pull: the server's list is the truth, except an answer typed here and not yet sent */
+function reqMerge(j){
+  if(Array.isArray(j.requests)){
+    const local = reqs().filter(r => !j.requests.some(x => x.id === r.id) && DB.d.outbox.some(o => o.kind === 'request' && o.payload && o.payload.id === r.id));
+    DB.d.requests = j.requests.concat(local);
+  }
+  if(Array.isArray(j.reqAnswers)){
+    const keep = reqAns().filter(a => a.dirty || a.edit || DB.d.outbox.some(o => (o.kind === 'reqAnswer' || o.kind === 'reqReview') && o.payload && o.payload.id === a.id));
+    DB.d.reqAnswers = j.reqAnswers.filter(a => !keep.some(k => k.id === a.id)).concat(keep);
+  }
+}
+
+/* =====================================================================
+   MY WORK — the landing tiles, by account type                 (v5.13.0)
+   Built from what is already on the phone; each tile opens the screen that does it.
+   ===================================================================== */
+function workTiles(){
+  const L = LANG === 'fr', u = me(); if(!u) return '';
+  const t = [];
+  const tile = (ic, title, sub, hash, warn) => `<button class="item" style="text-align:left;cursor:pointer;width:100%" onclick="go('${hash}')">
+    <div style="min-width:0"><b>${ic} ${title}</b><div class="xs muted">${sub}</div></div>${warn ? `<span class="chip ${warn[0]}">${warn[1]}</span>` : ''}</button>`;
+  const open = fmForms().filter(f => String(f.status) === 'OPEN' || (DEMO && String(f.status) === 'DRAFT'));
+  const prog = f => { const us = tmUnits(f); const d = us.filter(x => ['SUBMITTED', 'APPROVED', 'SIGNED'].includes(fmStatus(fmEntry(f.id, x.id)))).length; return d + ' / ' + us.length; };
+  if(isSlot(u) && !isDistStaff(u)){
+    open.filter(tmIs).forEach(f => t.push(tile('🧭', esc(f.title), prog(f) + (L ? ' soumis' : ' submitted'), `#/fm/${dtaaK(f.id)}`)));
+    open.filter(dqaIs).forEach(f => t.push(tile('🔎', esc(f.title), prog(f) + (L ? ' soumis' : ' submitted'), `#/fm/${dtaaK(f.id)}`)));
+    const toApprove = (DB.d.formEntries || []).filter(e => fmStatus(e) === 'SUBMITTED' && (tmIs(tmForm(e.formId)) || dqaIs(tmForm(e.formId)))).length
+      + DB.d.visits.filter(v => v.status === 'SUBMITTED').length;
+    if(toApprove) t.push(tile('✓', L ? 'À approuver' : 'To approve', L ? 'Supervisions, mentorat, DQA' : 'Supervisions, mentorship, DQA', '#/visits', ['a', toApprove]));
+    if(u.role === 'ADMIN') t.push(tile('⚙', L ? 'Périodes et questions' : 'Periods and questions', L ? 'Ouvrir un trimestre, éditer les questions' : 'Open a quarter, edit the questions', '#/admin/inst'));
+  }
+  if(reqOn()){
+    const todo = reqTodo(), late = todo.filter(reqLate).length;
+    const sent = isSlot(u) ? reqs().filter(r => r.byUid === u.id && r.status === 'OPEN') : [];
+    const sub = [todo.length ? todo.length + (L ? ' à répondre' : ' to answer') : '', sent.length ? sent.length + (L ? ' envoyée(s) ouvertes' : ' sent, open') : ''].filter(Boolean).join(' · ')
+      || (L ? 'Aucune en attente' : 'Nothing pending');
+    if(isSlot(u) || reqs().some(r => reqMineTo(r, u)))
+      t.push(tile('📨', L ? 'Demandes de routine' : 'Routine requests', sub, '#/req', late ? ['r', late + (L ? ' en retard' : ' late')] : todo.length ? ['a', todo.length] : null));
+  }
+  if(!t.length) return '';
+  return `<div class="card"><h3 style="margin:0 0 6px">${L ? 'Mon travail' : 'My work'}</h3><div class="list">${t.join('')}</div></div>`;
+}
+
+/* =====================================================================
+   THE OLD ADDRESS                                               (v5.13.0)
+   ATHECS now lives at athecs.pages.dev. A phone still on the GitHub address
+   first sends everything it holds; then it says where to install the app and
+   stops offering new work. Data stays in the storage of the address it was
+   typed on, so nothing is cut off before it has left the phone.
+   ===================================================================== */
+const NEW_HOME = 'https://athecs.pages.dev/';
+function onOldHost(){ try{ return /github\.io$/i.test(location.hostname); }catch(e){ return false; } }
+function oldHostPending(){
+  const d = DB.d || {};
+  return (d.outbox || []).length + (d.formEntries || []).filter(e => e.dirty).length
+    + (d.visits || []).filter(v => v.status === 'DRAFT' && v.uid === (me() || {}).id).length;
+}
+function viewMoved(){
+  const L = LANG === 'fr', n = oldHostPending();
+  return `<div class="card" style="max-width:560px;margin:24px auto;text-align:center">
+    <h2 style="margin:0 0 8px">${L ? 'ATHECS a changé d\'adresse' : 'ATHECS has moved'}</h2>
+    ${n ? `<div class="banner b-warn" style="text-align:left">${L
+        ? `<b>${n}</b> élément(s) de travail sont encore sur ce téléphone (non envoyés ou brouillons). Connectez-vous à Internet et appuyez sur « Envoyer maintenant », puis terminez ou soumettez vos brouillons ici avant d'installer la nouvelle application.`
+        : `<b>${n}</b> item(s) of work are still on this phone (unsent or drafts). Get online and press "Send now", then finish or submit your drafts here before installing the new app.`}</div>
+      <div class="row" style="justify-content:center;gap:8px;margin:10px 0"><button class="btn" onclick="syncNow()">⇅ ${L ? 'Envoyer maintenant' : 'Send now'}</button>
+        <button class="btn sec" onclick="MOVED_LATER=true;render()">${L ? 'Continuer ici pour l\'instant' : 'Keep working here for now'}</button></div>`
+      : `<p class="small">${L ? 'Tout votre travail est envoyé. Installez maintenant l\'application depuis la nouvelle adresse :' : 'All your work is sent. Now install the app from the new address:'}</p>`}
+    <p style="margin:12px 0"><a class="btn ${n ? 'sec' : ''}" href="${NEW_HOME}" target="_blank" rel="noopener" style="font-size:1.05rem">${NEW_HOME.replace('https://', '').replace(/\/$/, '')} ↗</a></p>
+    <ol class="small" style="text-align:left;margin:8px auto;max-width:440px">${L
+      ? '<li>Ouvrez le lien ci-dessus dans Chrome.</li><li>Menu ⋮ ▸ « Installer l\'application » (ou « Ajouter à l\'écran d\'accueil »).</li><li>Connectez-vous avec le même compte et le même code PIN.</li><li>Supprimez l\'ancienne icône ATHECS : appui long ▸ Désinstaller. Un téléphone ne permet pas à une application d\'en retirer une autre.</li>'
+      : '<li>Open the link above in Chrome.</li><li>Menu ⋮ ▸ "Install app" (or "Add to home screen").</li><li>Sign in with the same account and PIN.</li><li>Remove the old ATHECS icon: long press ▸ Uninstall. A phone does not let one app remove another.</li>'}</ol></div>`;
+}
+let MOVED_LATER = false;
 
 /* =====================================================================
    THE DISTRICT BASELINE (DTAA)                                  (v5.9.0)
@@ -16026,7 +16363,7 @@ function dtaaPaint(formId, sid){
 /* ------------------------------------------------------------------ screens */
 function viewDistHome(){
   const L = LANG === 'fr', u = me() || {};
-  const cards = ((typeof fmHomeCard === 'function') ? fmHomeCard() : '')
+  const cards = workTiles() + ((typeof fmHomeCard === 'function') ? fmHomeCard() : '')
     + `<div class="card"><div class="spread" style="flex-wrap:wrap;gap:8px"><div style="min-width:0">
         <b>📊 ${L ? 'Le mentorat dans mon district' : 'The mentorship in my district'}</b>
         <div class="xs muted">${L ? 'Couverture, scores et recommandations résolues ou en attente, par formation sanitaire.'
