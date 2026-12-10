@@ -76,7 +76,13 @@ async function file(db, id){
   if(!f) return new Response('not found', {status:404, headers:CORS});
   const bin = atob(f.data), bytes = new Uint8Array(bin.length);
   for(let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return new Response(bytes, {headers:Object.assign({'Content-Type':f.mime || 'application/octet-stream',
+  /* the type was given by the phone: only pictures and PDF are shown, anything else is a download,
+     and nothing served here may ever run as a page */
+  const SAFE = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'application/pdf'];
+  const mime = SAFE.includes(f.mime) ? f.mime : 'application/octet-stream';
+  return new Response(bytes, {headers:Object.assign({'Content-Type':mime,
+    'Content-Disposition':(mime === 'application/octet-stream' ? 'attachment' : 'inline') + '; filename="file"',
+    'X-Content-Type-Options':'nosniff', 'Content-Security-Policy':"sandbox; default-src 'none'",
     'Cache-Control':'private, max-age=604800, immutable'}, CORS)});
 }
 

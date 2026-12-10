@@ -865,11 +865,13 @@ function doPost(e){
           error:'this account is at ' + who.grade + ' level — ' + b.kind
               + ' belongs to the ' + reserve + ' team'});
       }
-      if(!who.found)
+      /* v6: an unidentified caller is refused for reserved kinds (it was only recorded) */
+      if(!who.found){
         saveAudit({id:'RU-'+new Date().getTime(), ts:new Date().getTime(),
-          user:'', uid:String(b.uid||''), action:'UNSIGNED', entity:'scope',
-          detail:'reserved write ' + b.kind + ' accepted from a caller this workbook '
-               + 'could not identify'});
+          user:'', uid:String(b.uid||''), action:'REFUSED', entity:'scope',
+          detail:'reserved write ' + b.kind + ' refused: caller not identified'});
+        return json({ok:false, refused:true, need:reserve, error:'unidentified account — ' + b.kind + ' refused'});
+      }
     }
 
     switch(b.kind){
