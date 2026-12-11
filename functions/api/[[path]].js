@@ -165,7 +165,10 @@ async function sha(s){
 }
 async function keyRefused(db, env, b){
   const uid = String(b.uid || '');
-  if(!uid || b.token !== env.TOKEN) return null;              /* doPost answers those */
+  if(b.token !== env.TOKEN) return null;                      /* doPost answers that */
+  /* unnamed: only an enrolment request comes from nobody yet; with keys required, the rest is refused */
+  if(!uid) return (env.KEYS_REQUIRED === '1' && b.kind !== 'user')
+    ? {ok:false, refused:true, needKey:true, error:'unnamed change refused — sign in first'} : null;
   const n = await db.prepare('SELECT COUNT(*) n FROM devkeys WHERE uid = ?').bind(uid).first();
   if(!(n && n.n) && env.KEYS_REQUIRED !== '1') return null;
   if(b.key && await db.prepare('SELECT 1 FROM devkeys WHERE uid = ? AND h = ?').bind(uid, await sha(b.key)).first()) return null;
