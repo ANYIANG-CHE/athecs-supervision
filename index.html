@@ -1064,7 +1064,7 @@ tbody tr:hover{background:var(--brand-tint)}
    NACC powered by ICAP Global Health  © 2025-2026
    ===================================================================== */
 const SHEET_ID = '1tmejPIhf6L2mkL7CkZZ_0Sllcz8-So96Qh4v-SewqAo';
-const APP_VERSION = '5.14.0';
+const APP_VERSION = '5.15.0';
 /* The public dashboard. A separate, online-only page: nothing of it is downloaded
    to a phone. Central level can override this per console in Réglages. */
 /* Relative on purpose. dashboard.html sits beside index.html, so this
@@ -4917,7 +4917,7 @@ async function pinCheck(uid, pin){
     const r=await fetch(api, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'},
       body:JSON.stringify({token:apiToken(), uid:uid, kind:'pinCheckPost', id:'PC-'+Date.now(),
                            payload:{uid:uid, pin:String(pin)}})});
-    return await r.json();
+    return keyKeep(uid, await r.json());
   }catch(e){ return {ok:false, error:String(e)}; }
 }
 /* Write the PIN onto the account. Authorised by the one-time token the activation
@@ -4930,7 +4930,7 @@ async function pinSetRemote(uid, pin, opts){
     const r=await fetch(api, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'},
       body:JSON.stringify({token:apiToken(), uid:uid, kind:'pinSet', id:'PS-'+Date.now(),
         payload:{uid:uid, pin:String(pin), setToken:o.setToken||'', current:o.current||''}})});
-    return await r.json();
+    return keyKeep(uid, await r.json());
   }catch(e){ return {ok:false, error:String(e)}; }
 }
 
@@ -10676,11 +10676,42 @@ function queue(kind, payload){
   DB.save();
   if(ONLINE) setTimeout(()=>syncNow(true), 400);
 }
+
+/* =====================================================================
+   DEVICE KEYS                                                    (v5.15.0)
+   The app's shared token is public, so the server cannot tell who sends a change
+   from the account id alone. A phone that proves a PIN receives its own key, and
+   sends it with every change. An account whose PIN was only ever kept on this
+   phone gets it copied to the account (stored scrambled) the first time: after
+   that the same PIN works on any device, with no new code.
+   ===================================================================== */
+function keys(){ const c = DB.d.config; return c.keys || (c.keys = {}); }
+function keyOf(uid){ return uid ? (keys()[uid] || '') : ''; }
+function keyDrop(uid){ if(uid && keys()[uid]){ delete keys()[uid]; DB.save(); } }
+function keyKeep(uid, j){
+  if(j && j.key && uid){ keys()[uid] = j.key; DB.save(); }
+  return j;
+}
+function keyOn(){ return !DEMO && !verLt(String((DB.d.config || {}).serverVersion || ''), '6.1.0'); }
+async function keyEnsure(){
+  const u = me(), api = DB.d.config.api;
+  if(!u || !u.pin || keyOf(u.id) || !keyOn() || !ONLINE || !api) return;
+  /* a PIN the server refused is not tried again: each refusal counts towards the lock */
+  const no = DB.d.config.keyNo || (DB.d.config.keyNo = {});
+  if(no[u.id] === u.pin) return;
+  const r = await fetch(api, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'},
+    body:JSON.stringify({token:apiToken(), uid:u.id, kind:'pinKey', id:'PK-'+Date.now(), payload:{uid:u.id, pin:String(u.pin)}})});
+  const j = keyKeep(u.id, await r.json());
+  if(j && j.valid){ u.hasPin = true; delete no[u.id]; }
+  else if(j && j.ok && !j.locked) no[u.id] = u.pin;
+  DB.save();
+}
 async function syncNow(quiet){
   const api=DB.d.config.api;
   if(!api){ if(!quiet) toast(LANG==='fr'?'Aucune URL d\'API configurée (Console → Paramètres)':'No API URL configured (Console → Settings)'); return; }
   if(!ONLINE){ if(!quiet) toast(T('offline')); return; }
   if(syncNow._busy) return; syncNow._busy=true;
+  try{ await keyEnsure(); }catch(e){}
   /* A copy of a cycle queued by an account that cannot manage cycles (the v5.9.1 bug
      above) can never be accepted, and it holds nothing of the field's work — the
      server's cycle is the real one. Let it go rather than show it as unsent for ever. */
@@ -10710,7 +10741,8 @@ async function syncNow(quiet){
            the kinds that do not exist yet. Nothing secret travels: an account id
            is already on every pull. */
         body:JSON.stringify({token:apiToken(), kind:item.kind, id:item.id,
-                             uid:item.uid||(me()||{}).id||'', payload:item.payload})});
+                             uid:item.uid||(me()||{}).id||'', payload:item.payload,
+                             key:keyOf(item.uid||(me()||{}).id||'')})});
     }catch(e){ item.tries++; item.lastError='no connection to the server'; fail++; break; }
     let j=null; try{ j=await res.json(); }catch(e){}
     if(j && j.ok){ DB.d.outbox=DB.d.outbox.filter(x=>x.id!==item.id); ok++; pages=0; continue; }
@@ -10722,6 +10754,9 @@ async function syncNow(quiet){
     pages=0;
     /* The server's own words are kept on the item: the sync card shows them. */
     item.lastError=String(j.error||j.why||'refused, no reason given');
+    /* v5.15.0: the key this phone held was retired (a new PIN somewhere): forget it, and
+       the next sync asks again with the PIN this phone holds */
+    if(j.needKey){ keyDrop(item.uid||(me()||{}).id||''); }
     /* The workbook is busy with somebody else's write. Nothing is wrong, nothing is
        lost: this stays in the outbox and goes on the next pass. */
     if(j.busy){ busy=true; fail--; break; }

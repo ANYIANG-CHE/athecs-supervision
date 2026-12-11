@@ -63,7 +63,11 @@ export async function onRequest(ctx){
     let out;
     if(request.method === 'POST'){
       const contents = await request.text();
+      let b = null; try{ b = JSON.parse(contents); }catch(e){}
+      const refused = b && !KEY_KINDS[b.kind] && await keyRefused(db, env, b);
+      if(refused) return json(refused);
       out = await run(db, () => doPost({postData:{contents, type:'text/plain'}, parameter}));
+      if(b && KEY_KINDS[b.kind] && b.token === env.TOKEN) out = await keyIssue(db, b, out);
     }else{
       out = await run(db, () => doGet({parameter, queryString:url.search.slice(1)}));
     }
@@ -145,4 +149,36 @@ async function here(db, env, q){
   const r = await db.prepare('SELECT uid, name, at FROM presence WHERE entry = ? AND uid <> ? AND at > ? ORDER BY at DESC')
     .bind(entry, uid, now - 180000).all();
   return json({ok:true, now, others:(r.results || []).map(x => ({uid:x.uid, name:x.name, ago:Math.round((now - x.at) / 1000)}))});
+}
+
+/* DEVICE KEYS (v6.1). The shared token is public (it is in the app), and an account id
+   is easy to guess. So a phone that proves a PIN gets its own random key; only its hash
+   is stored. A write that names an account (envelope uid) which holds keys must carry
+   one of them. An account with no key yet is accepted as before, unless KEYS_REQUIRED
+   is set: then every named account needs a key.
+   shortcut: only the envelope uid is checked, not names inside payloads (an admin acting
+   on another account names that account there); per-handler checks if that is abused. */
+const KEY_KINDS = {pinCheckPost:1, pinSet:1, pinKey:1};
+async function sha(s){
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(s)));
+  return [...new Uint8Array(d)].map(x => x.toString(16).padStart(2, '0')).join('');
+}
+async function keyRefused(db, env, b){
+  const uid = String(b.uid || '');
+  if(!uid || b.token !== env.TOKEN) return null;              /* doPost answers those */
+  const n = await db.prepare('SELECT COUNT(*) n FROM devkeys WHERE uid = ?').bind(uid).first();
+  if(!(n && n.n) && env.KEYS_REQUIRED !== '1') return null;
+  if(b.key && await db.prepare('SELECT 1 FROM devkeys WHERE uid = ? AND h = ?').bind(uid, await sha(b.key)).first()) return null;
+  return {ok:false, refused:true, needKey:true, error:'this device is not signed in to this account — enter the PIN again, with a network'};
+}
+async function keyIssue(db, b, out){
+  let j; try{ j = JSON.parse(out.getContent()); }catch(e){ return out; }
+  const uid = String((b.payload && b.payload.uid) || b.uid || '');
+  if(!uid || !j || !(j.valid || (b.kind === 'pinSet' && j.ok && j.set))) return out;
+  const key = crypto.randomUUID() + crypto.randomUUID();
+  /* a new PIN (a reset after a lost phone, or a change) retires every other device */
+  if(b.kind === 'pinSet') await db.prepare('DELETE FROM devkeys WHERE uid = ?').bind(uid).run();
+  await db.prepare('INSERT INTO devkeys(uid, h, at) VALUES(?, ?, ?)').bind(uid, await sha(key), Date.now()).run();
+  j.key = key;
+  return {getContent:() => JSON.stringify(j)};
 }

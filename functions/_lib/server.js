@@ -19,7 +19,7 @@ var API_BASE = 'https://athecs.pages.dev/api';
  *   4. In the app: Console Super Utilisateur ▸ Paramètres ▸ paste the URL ▸ Save.
  */
 
-var SCRIPT_VERSION = '6.0.0';   // 6: the Cloudflare server   // the app checks this: a mismatch means an old deployment
+var SCRIPT_VERSION = '6.1.0';   // 6: the Cloudflare server   // the app checks this: a mismatch means an old deployment
 
 /* The version of index.html the region is supposed to be running. Every phone
    compares its own APP_VERSION against this on every single pull, and says so
@@ -892,6 +892,7 @@ function doPost(e){
       /* Compared by POST and never by GET: a query string ends up in logs, in
          history and in a referrer, and a PIN has no business in any of them. */
       case 'pinCheckPost': return json(pinVerify(p));
+      case 'pinKey':    return json(pinKey(p));
       case 'resolve':   return json(resolveConflict(p));
       case 'roleReq':   return json(roleRequest(p));
       case 'roleGrant': return json(roleGrant(p));
@@ -4825,4 +4826,23 @@ function merge3(B, S, C, who, other){
     var k = JSON.stringify(x); if(seen[k]) return false; seen[k] = 1; return true; });
   if(all.length) out._cf = all.slice(-30);
   return out;
+}
+
+/* v6.1 — a phone signed in with a PIN it holds asks for its device key. An account
+   with a PIN on the server is checked as always (throttled). An account WITHOUT one
+   takes the PIN this phone holds: it was set on that phone before PINs were kept on
+   the server. Never overwrites a PIN that is there. */
+function pinKey(p){
+  var id = String(p.uid || ''), pin = String(p.pin || '').trim();
+  var cur = userRow(id);
+  if(!cur) return {ok:true, valid:false};
+  if(String(cur['pin_hash'] || '')) return pinVerify({uid:id, pin:pin});
+  if(!/^[0-9]{4,8}$/.test(pin)) return {ok:true, valid:false};
+  var ush = sheet('USERS');
+  if(headerMap(ush)['pin_hash'] === undefined) addMissingColumns(ush, TABS.USERS);
+  var salt = pinSalt();
+  narrowWrite(id, {pin_hash:pinDigest(pin, salt), pin_salt:salt, pin_fail:0, pin_fail_at:'', updated_at:new Date()});
+  saveAudit({id:'PK-'+new Date().getTime(), ts:new Date().getTime(), user:String(cur['name']||''), uid:id,
+    action:'PIN_CARRY', entity:'user', detail:'PIN kept on the phone copied to the account (first device key)'});
+  return {ok:true, valid:true, carried:true, name:String(cur['name']||''), role:String(cur['role']||'')};
 }
