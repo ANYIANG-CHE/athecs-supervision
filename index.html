@@ -1064,7 +1064,7 @@ tbody tr:hover{background:var(--brand-tint)}
    NACC powered by ICAP Global Health  © 2025-2026
    ===================================================================== */
 const SHEET_ID = '1tmejPIhf6L2mkL7CkZZ_0Sllcz8-So96Qh4v-SewqAo';
-const APP_VERSION = '5.15.1';
+const APP_VERSION = '5.15.2';
 /* The public dashboard. A separate, online-only page: nothing of it is downloaded
    to a phone. Central level can override this per console in Réglages. */
 /* Relative on purpose. dashboard.html sits beside index.html, so this
@@ -16281,10 +16281,38 @@ function oldHostPending(){
   return (d.outbox || []).length + (d.formEntries || []).filter(e => e.dirty).length
     + (d.visits || []).filter(v => v.status === 'DRAFT' && v.uid === (me() || {}).id).length;
 }
+/* v5.15.2: the move screen shows before anyone signs in, so it carries over, by itself,
+   the PIN of every account this phone holds. Then the new address takes the same PIN. */
+async function keyCarryAll(){
+  if(keyCarryAll._busy || !ONLINE || !DB.d.config.api || DEMO) return;
+  keyCarryAll._busy = true;
+  const done = DB.d.config.carried || (DB.d.config.carried = {}), no = DB.d.config.keyNo || (DB.d.config.keyNo = {});
+  let changed = false;
+  try{
+    for(const u of (DB.d.users || []).filter(x => x && x.pin && !done[x.id] && no[x.id] !== x.pin)){
+      const r = await fetch(DB.d.config.api, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'},
+        body:JSON.stringify({token:apiToken(), uid:u.id, kind:'pinKey', id:'PK-'+Date.now(), payload:{uid:u.id, pin:String(u.pin)}})});
+      const j = keyKeep(u.id, await r.json());
+      if(j && j.valid){ done[u.id] = u.name || u.id; u.hasPin = true; changed = true; }
+      else if(j && j.ok && !j.locked){ no[u.id] = u.pin; changed = true; }
+    }
+  }catch(e){}
+  keyCarryAll._busy = false;
+  if(changed){ DB.save(); render(); }
+}
+function movedPinHtml(L){
+  const done = DB.d.config.carried || {}, names = Object.values(done);
+  const left = (DB.d.users || []).filter(x => x && x.pin && !done[x.id]);
+  if(names.length) return `<div class="banner b-ok" style="text-align:left">${L ? 'Votre code PIN est prêt sur la nouvelle adresse pour' : 'Your PIN is ready on the new address for'} <b>${names.map(esc).join(', ')}</b>. ${L ? 'Connectez-vous là-bas avec le même code PIN : aucun code à 6 chiffres n\'est nécessaire.' : 'Sign in there with the same PIN: no 6-digit code is needed.'}</div>`;
+  if(left.length && !ONLINE) return `<div class="banner b-warn" style="text-align:left">${L ? 'Connectez ce téléphone à Internet une fois, ici, pour que votre code PIN vous suive sur la nouvelle adresse.' : 'Connect this phone to the internet once, here, so your PIN goes with you to the new address.'}</div>`;
+  return '';
+}
 function viewMoved(){
   const L = LANG === 'fr', n = oldHostPending();
+  setTimeout(keyCarryAll, 100);
   return `<div class="card" style="max-width:560px;margin:24px auto;text-align:center">
     <h2 style="margin:0 0 8px">${L ? 'ATHECS a changé d\'adresse' : 'ATHECS has moved'}</h2>
+    ${movedPinHtml(L)}
     ${n ? `<div class="banner b-warn" style="text-align:left">${L
         ? `<b>${n}</b> élément(s) de travail sont encore sur ce téléphone (non envoyés ou brouillons). Connectez-vous à Internet et appuyez sur « Envoyer maintenant », puis terminez ou soumettez vos brouillons ici avant d'installer la nouvelle application.`
         : `<b>${n}</b> item(s) of work are still on this phone (unsent or drafts). Get online and press "Send now", then finish or submit your drafts here before installing the new app.`}</div>
