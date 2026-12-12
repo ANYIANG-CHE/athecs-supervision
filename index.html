@@ -1064,7 +1064,7 @@ tbody tr:hover{background:var(--brand-tint)}
    NACC powered by ICAP Global Health  © 2025-2026
    ===================================================================== */
 const SHEET_ID = '1tmejPIhf6L2mkL7CkZZ_0Sllcz8-So96Qh4v-SewqAo';
-const APP_VERSION = '5.15.2';
+const APP_VERSION = '5.16.0';
 /* The public dashboard. A separate, online-only page: nothing of it is downloaded
    to a phone. Central level can override this per console in Réglages. */
 /* Relative on purpose. dashboard.html sits beside index.html, so this
@@ -15215,7 +15215,7 @@ function tmItemHtml(f, formId, sid, it, e, lock){
   }
   const band = tmBand(p, L);
   return `<div class="tm-it${a.na ? ' tm-na' : ''}">
-    <div><b>${esc(it.id)}</b> ${esc(it.q)} <span class="chip">${esc(it.cat)}</span>${it.count || it.t === 'count' ? ` <span class="chip">${L ? 'non noté' : 'not scored'}</span>` : ''}</div>
+    <div><b>${esc(it.id)}</b> ${esc(tmQ(f, it.q))} <span class="chip">${esc(it.cat)}</span>${it.count || it.t === 'count' ? ` <span class="chip">${L ? 'non noté' : 'not scored'}</span>` : ''}</div>
     <div class="xs muted" style="margin:2px 0 6px">${esc(it.how || '')}${it.src ? ' · <b>' + esc(it.src) + '</b>' : ''}</div>
     <div class="row" style="justify-content:space-between;align-items:center;gap:8px">${inp}
       <span style="display:flex;gap:8px;align-items:center">${p != null ? `<span class="chip ${band.c}">${tmPctTxt(p)}</span>` : ''}
@@ -15380,7 +15380,7 @@ async function tmXlsx(formId){
       cats.map(c => r1(sc.cat[c])), secs.map(s => r1(sc.sec[s.k]))));
     tmItems(f).forEach(it => {
       const a = tmA(e, it.id), dv = it.t === 'derived' ? tmDerived(it, e.data) : null;
-      det.push([u.district, u.facility, it.id, it.q, it.cat, dv ? dv.n : (a.n == null ? '' : a.n), dv ? (dv.d == null ? '' : dv.d) : (a.d == null ? '' : a.d),
+      det.push([u.district, u.facility, it.id, tmQ(f, it.q), it.cat, dv ? dv.n : (a.n == null ? '' : a.n), dv ? (dv.d == null ? '' : dv.d) : (a.d == null ? '' : a.d),
         r1(tmPct(it, e)), a.na ? 'N/A' : '', a.c || '']);
     });
   });
@@ -15438,14 +15438,60 @@ function admTm(){
       ? 'Une période ouvre deux checklists — FOSA (site + gestion des fonds) et District — et la DQA du trimestre. Elles naissent « en développement » : testez-les en mode démo, puis passez-les à « Ouvert » ci-dessus. Les questions repartent des dernières publiées.'
       : 'A period opens two checklists (facility with funds, and district) and the quarter\'s DQA. They start "in development": test them in demo mode, then set them to "Open" above. Questions start from the latest published ones.'}</p>
     <div class="row" style="gap:6px;align-items:end">
-      <label class="f" style="margin:0"><span>FY</span><input id="tm-fy" type="number" value="${fy}" style="width:6em"></label>
-      <label class="f" style="margin:0"><span>${L ? 'Trimestre' : 'Quarter'}</span><select id="tm-q">${[1, 2, 3, 4].map(q => `<option value="${q}">Q${q}</option>`).join('')}</select></label>
+      <label class="f" style="margin:0"><span>FY</span><input id="tm-fy" type="number" value="${fy}" style="width:6em" onchange="tmMonthsPaint()"></label>
+      <label class="f" style="margin:0"><span>${L ? 'Trimestre' : 'Quarter'}</span><select id="tm-q" onchange="tmMonthsPaint()">${[1, 2, 3, 4].map(q => `<option value="${q}" ${q === TM_PQ ? 'selected' : ''}>Q${q}</option>`).join('')}</select></label>
+      <div class="f" style="margin:0"><span>${L ? 'Mois concernés' : 'Months covered'}</span><div id="tm-months" class="row" style="gap:8px">${tmMonthBoxes(fy, TM_PQ)}</div></div>
       <button class="btn" ${(me() || {}).role === 'ADMIN' ? '' : 'disabled'} onclick="tmOpenPeriod()">＋ ${L ? 'Ouvrir la période' : 'Open the period'}</button></div>
     ${tms.length ? `<div class="list" style="margin-top:10px">${tms.map(f => `<div class="item"><div><b>${esc(f.title)}</b>
-      <div class="xs muted">${esc(f.id)} · ${instStatusLabel(String(f.status || '').toUpperCase(), L)} · v${esc(f.version || 1)}</div></div>
-      <div class="row" style="gap:6px"><button class="btn sec sm" onclick="FM_PICK=${esc(JSON.stringify(f.id))};go('#/fm/${dtaaK(f.id)}')">${L ? 'Ouvrir' : 'Open'}</button>
+      <div class="xs muted">${esc(f.id)} · ${instStatusLabel(String(f.status || '').toUpperCase(), L)} · v${esc(f.version || 1)}</div>
+      ${tmPeriodMonthsEd(f, L)}</div>
+      <div class="row" style="gap:6px">${String(f.status || '').toUpperCase() === 'DRAFT'
+        ? `<button class="btn sm" ${DEMO ? 'disabled' : ''} onclick="instSetStatus(${esc(JSON.stringify(String(f.id)))}, 'OPEN')">▶ ${L ? 'Passer en direct' : 'Go live'}</button>` : ''}
+      <button class="btn sec sm" onclick="FM_PICK=${esc(JSON.stringify(f.id))};go('#/fm/${dtaaK(f.id)}')">${L ? 'Ouvrir' : 'Open'}</button>
       <button class="btn sec sm" onclick="go('#/tmq/${dtaaK(f.id)}')">✎ ${L ? 'Questions' : 'Questions'}</button></div></div>`).join('')}</div>` : ''}
   </div>`;
+}
+
+/* v5.16.0 — the months of a period. The administrator ticks which months of the quarter
+   the mentorship and DQA cover; questions written "(mois 1 à mois 3)" then show those
+   months, and the DQA verifies only them. While a period is in development its months
+   can still be changed; once live they are fixed, so answers keep their meaning. */
+let TM_PQ = (() => { const m = new Date().getMonth(); return m >= 9 ? 1 : m <= 2 ? 2 : m <= 5 ? 3 : 4; })();
+function tmMonthLabel(ym){ const [y, m] = String(ym).split('-').map(Number); return monthName(m - 1, y); }
+function tmMonthsTxt(months){
+  const ms = (months || []).slice().sort();
+  if(!ms.length) return '';
+  return ms.length === 1 ? tmMonthLabel(ms[0]) : tmMonthLabel(ms[0]) + ' – ' + tmMonthLabel(ms[ms.length - 1]);
+}
+function tmQ(f, q){
+  const t = tmMonthsTxt((((f || {}).layout || {}).period || {}).months);
+  return t ? String(q || '').replace(/mois 1 à mois 3|month 1 to month 3/gi, t) : String(q || '');
+}
+function tmMonthBoxes(fy, q){
+  return tmPeriodMonths(fy, q).map((m, i) => `<label class="small" style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="tm-m${i}" checked>${esc(tmMonthLabel(m))}</label>`).join('');
+}
+function tmMonthsPaint(){
+  const fy = Number(($('#tm-fy') || {}).value), q = Number(($('#tm-q') || {}).value), box = $('#tm-months');
+  if(q) TM_PQ = q;
+  if(box && fy > 2020 && fy < 2100 && q >= 1 && q <= 4) box.innerHTML = tmMonthBoxes(fy, q);
+}
+function tmPeriodMonthsEd(f, L){
+  const p = (f.layout || {}).period || {};
+  if(!p.fy || !p.q) return '';
+  const on = p.months || [], draft = String(f.status || '').toUpperCase() === 'DRAFT';
+  if(!draft) return `<div class="xs muted">${L ? 'Mois' : 'Months'} : ${esc(tmMonthsTxt(on))}</div>`;
+  return `<div class="row xs" style="gap:8px;margin-top:4px"><span class="muted">${L ? 'Mois' : 'Months'} :</span>${tmPeriodMonths(p.fy, p.q).map(m =>
+    `<label style="display:flex;gap:3px;align-items:center"><input type="checkbox" ${on.includes(m) ? 'checked' : ''} onchange="tmPeriodMonthSet(${esc(JSON.stringify(String(f.id)))}, '${m}', this.checked)">${esc(tmMonthLabel(m))}</label>`).join('')}</div>`;
+}
+function tmPeriodMonthSet(id, m, on){
+  const L = LANG === 'fr', f = fmForms().filter(x => x.id === id)[0];
+  if(!f || (me() || {}).role !== 'ADMIN' || String(f.status || '').toUpperCase() !== 'DRAFT') return render();
+  const p = f.layout.period, all = tmPeriodMonths(p.fy, p.q);
+  const next = all.filter(x => x === m ? on : (p.months || []).includes(x));
+  if(!next.length){ toast(L ? 'Au moins un mois' : 'At least one month', 2500); return render(); }
+  p.months = next; f.version = (Number(f.version) || 1) + 1; f.layout.version = f.version;
+  DB.save(); tmPublish(f); audit('TM_MONTHS', 'form', id + ' ' + next.join(','));
+  render();
 }
 function tmPublish(f){
   queue('formPublish', {id:f.id, title:f.title || '', subtitle:f.subtitle || '', status:f.status, scope:f.scope || 'SITE',
@@ -15457,7 +15503,9 @@ function tmOpenPeriod(){
   if((me() || {}).role !== 'ADMIN') return toast(L ? 'Réservé à l\'administrateur' : 'Administrator only', 3000);
   const fy = Number(($('#tm-fy') || {}).value), q = Number(($('#tm-q') || {}).value);
   if(!(fy > 2020 && fy < 2100) || !(q >= 1 && q <= 4)) return toast(L ? 'Période invalide' : 'Invalid period', 3000);
-  const key = 'FY' + String(fy).slice(2) + 'Q' + q, months = tmPeriodMonths(fy, q);
+  const key = 'FY' + String(fy).slice(2) + 'Q' + q, all = tmPeriodMonths(fy, q);
+  const months = all.filter((m, i) => { const b = $('#tm-m' + i); return !b || b.checked; });
+  if(!months.length) return toast(L ? 'Cochez au moins un mois' : 'Tick at least one month', 3000);
   let made = 0;
   [['site', 'S', L ? 'Mentorat technique — FOSA' : 'Technical mentorship — facility'],
    ['district', 'D', L ? 'Mentorat technique — District' : 'Technical mentorship — district']].forEach(([level, c, t]) => {
@@ -15774,7 +15822,7 @@ function viewDqaFill0(formId, sid){
       ${(sec.items || []).filter(it => !it.retired).map(it => { const a = (d.a || {})[it.id] || {};
         const b = (v, t) => `<button class="btn sm ${String(a.n) === v && !a.na ? '' : 'sec'}" ${lock ? 'disabled' : ''}
           onclick="tmSet(${K(formId)},${K(sid)},${K(it.id)},'n','${v}')">${t}</button>`;
-        return `<div class="tm-it${a.na ? ' tm-na' : ''}"><div><b>${esc(it.id)}</b> ${esc(it.q)}</div>
+        return `<div class="tm-it${a.na ? ' tm-na' : ''}"><div><b>${esc(it.id)}</b> ${esc(tmQ(f, it.q))}</div>
           <div class="row" style="gap:6px;margin-top:6px;align-items:center">${b('3', L ? '3 · Oui' : '3 · Yes')}${b('2', L ? '2 · En partie' : '2 · Partly')}${b('1', L ? '1 · Non' : '1 · No')}
           <label class="xs"><input type="checkbox" ${a.na ? 'checked' : ''} ${lock ? 'disabled' : ''} onchange="tmSet(${K(formId)},${K(sid)},${K(it.id)},'na',this.checked)"> N/A</label></div>
           <textarea rows="1" placeholder="${L ? 'Commentaire' : 'Comment'}" ${lock ? 'disabled' : ''} onchange="tmSet(${K(formId)},${K(sid)},${K(it.id)},'c',this.value)">${esc(a.c || '')}</textarea></div>`; }).join('')}</div>`).join('');
@@ -15984,7 +16032,7 @@ function recFailed(f, e){
     const a = (e.data || {}).a || {};
     (f.layout.sections || []).forEach(s => (s.items || []).filter(it => !it.retired).forEach(it => {
       const x = a[it.id] || {};
-      if(!x.na && dqaN(x.n) != null && Number(x.n) < 3) out.push({k:'a', id:it.id, sec:s.fr, q:it.q, res:x.n + ' / 3', x});
+      if(!x.na && dqaN(x.n) != null && Number(x.n) < 3) out.push({k:'a', id:it.id, sec:s.fr, q:tmQ(f, it.q), res:x.n + ' / 3', x});
     }));
     dqaInds(f).forEach(ind => {
       const v = ((e.data || {}).v || {})[ind.id] || {};
@@ -15997,7 +16045,7 @@ function recFailed(f, e){
   const secOf = {}; (f.layout.sections || []).forEach(s => (s.items || []).forEach(it => { secOf[it.id] = s.fr; }));
   tmItems(f).forEach(it => {
     const p = tmPct(it, e), x = tmA(e, it.id);
-    if(p != null && p < 100 && !x.na) out.push({k:'a', id:it.id, sec:secOf[it.id], q:it.q, res:tmPctTxt(p), x});
+    if(p != null && p < 100 && !x.na) out.push({k:'a', id:it.id, sec:secOf[it.id], q:tmQ(f, it.q), res:tmPctTxt(p), x});
   });
   return out;
 }
