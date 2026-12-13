@@ -1122,7 +1122,7 @@ tbody tr:hover{background:var(--brand-tint)}
    NACC powered by ICAP Global Health  © 2025-2026
    ===================================================================== */
 const SHEET_ID = '1tmejPIhf6L2mkL7CkZZ_0Sllcz8-So96Qh4v-SewqAo';
-const APP_VERSION = '5.21.0';
+const APP_VERSION = '5.21.1';
 /* The public dashboard. A separate, online-only page: nothing of it is downloaded
    to a phone. Central level can override this per console in Réglages. */
 /* Relative on purpose. dashboard.html sits beside index.html, so this
@@ -12411,12 +12411,14 @@ function copyAddr(){
 
 function fmForms(){ return (DB.d.forms || []).filter(f => f && f.id).map(dqaNorm); }
 /* v5.21.0: the DQA has ONE set of questions — the RDQA. A DQA still carrying older
-   questions shows the RDQA ones, and the triangulation item names DATIM. */
+   questions shows the RDQA ones. No DATIM in any triangulation; Scanform on testing (HTS_) only. */
 function dqaNorm(f){
   if(f._rq || !dqaIs(f) || !f.layout) return f;
   if(!dqaRdqaHas(f)) f.layout.sections = JSON.parse(JSON.stringify(DQA_SEED.sections));
   (f.layout.sections || []).forEach(sc => (sc.items || []).forEach(it => {
-    if(it.id === 'R4.8' && !/DATIM/.test(it.q || '')) it.q = DQA_SEED.sections.flatMap(x => x.items).filter(x => x.id === 'R4.8')[0].q; }));
+    if(it.id === 'R4.8') it.q = DQA_SEED.sections.flatMap(x => x.items).filter(x => x.id === 'R4.8')[0].q; }));
+  (f.layout.indicators || []).forEach(ind => { if(Array.isArray(ind.src))
+    ind.src = ind.src.filter(x => x !== 'DATIM' && (x !== 'SCAN' || /^HTS_/.test(ind.id))); });
   Object.defineProperty(f, '_rq', {value:true, enumerable:false});
   return f;
 }
@@ -15764,8 +15766,11 @@ function tmEdPublish(){
    indicators (their sources, age split, retirement) live in the published layout,
    so the administrator changes them in the app.
    ===================================================================== */
-var DQA_SRC = {REG:'Registre primaire (recomptage)', MOH:'Rapport MINSANTE', DAMA:'DAMA', DHIS2:'DHIS2',
-               DATIM:'DATIM', SCAN:'Scanform', DISP:'Registre de dispensation', STOCK:'Fiche de stock'};
+/* v5.21.1: no DATIM in any triangulation. The MINSANTE report is the paper form;
+   DHIS2, DAMA and Scanform are the online platforms; Scanform is for HIV testing only. */
+var DQA_SRC = {REG:'Registre primaire (recomptage)', MOH:'Rapport MINSANTE (papier)', DAMA:'DAMA (en ligne)', DHIS2:'DHIS2 (en ligne)',
+               SCAN:'Scanform (en ligne)', DISP:'Registre de dispensation', STOCK:'Fiche de stock'};
+const DQA_SRC_NOTE = 'Rapport MINSANTE = formulaire papier · DHIS2, DAMA, Scanform = plateformes en ligne · Scanform : dépistage VIH uniquement';
 var DQA_SEED = {
   vf:{ok:[95, 105], warn:[90, 110]},
   /* v5.17.0 — the system assessment of the RDQA tool (service delivery point level),
@@ -15795,7 +15800,7 @@ var DQA_SEED = {
       {id:'R4.5', q:'Le système évite de compter deux fois la même personne (au sein du site et entre sites).'},
       {id:'R4.6', q:'Le système permet d\'identifier et d\'enregistrer les abandons, les perdus de vue et les décès.'},
       {id:'R4.7', q:'+ Une réunion mensuelle de validation des données est tenue et documentée.'},
-      {id:'R4.8', q:'+ La triangulation registre / DAMA / DHIS2 / DATIM / rapport est faite avant l\'envoi du rapport.'}]},
+      {id:'R4.8', q:'+ La triangulation registre / rapport MINSANTE (papier) / DHIS2 / DAMA est faite avant l\'envoi du rapport.'}]},
     {k:'S5', fr:'V. Liens avec le système national de rapportage', items:[
       {id:'R5.1', q:'Quand ils existent, les outils nationaux de collecte et de rapportage sont utilisés.'},
       {id:'R5.2', q:'Les données sont rapportées par un canal unique du système national d\'information (DHIS2).'},
@@ -15803,21 +15808,21 @@ var DQA_SEED = {
       {id:'R5.4', q:'… ces lieux sont nommés selon la nomenclature standard.'}]}
   ].map(s => (s.items.forEach(it => { it.t = 'scale'; it.cat = 'Système'; it.how = '3 = oui, complètement ; 2 = partiellement ; 1 = non ; N/A'; }), s)),
   indicators:[
-    {id:'HTS_TST', g:'1er 95', src:['MOH', 'DAMA', 'DHIS2', 'DATIM', 'SCAN'], age:true},
-    {id:'HTS_POS', g:'1er 95', src:['MOH', 'DAMA', 'DHIS2', 'DATIM', 'SCAN'], age:true},
-    {id:'HTS_INDEX', g:'1er 95', src:['MOH', 'DAMA', 'DATIM', 'SCAN'], age:true},
-    {id:'HTS_INDEX_POS', g:'1er 95', src:['MOH', 'DAMA', 'DATIM', 'SCAN'], age:true},
-    {id:'TB_STAT_DEN', g:'1er 95', src:['MOH', 'DAMA', 'DATIM'], age:true},
-    {id:'TB_STAT_NUM', g:'1er 95', src:['MOH', 'DAMA', 'DATIM'], age:true},
-    {id:'TB_STAT_KP', l:'TB_STAT — connus positifs', g:'1er 95', src:['DAMA', 'DATIM'], age:true},
-    {id:'TB_STAT_NP', l:'TB_STAT — nouveaux positifs', g:'1er 95', src:['DAMA', 'DATIM'], age:true},
-    {id:'TB_STAT_NN', l:'TB_STAT — nouveaux négatifs', g:'1er 95', src:['DAMA', 'DATIM'], age:true},
-    {id:'TB_STAT_RN', l:'TB_STAT — négatifs récents', g:'1er 95', src:['DAMA', 'DATIM'], age:true},
-    {id:'TX_NEW', g:'2e 95', src:['MOH', 'DAMA', 'DHIS2', 'DATIM'], age:true},
+    {id:'HTS_TST', g:'1er 95', src:['MOH', 'DAMA', 'DHIS2', 'SCAN'], age:true},
+    {id:'HTS_POS', g:'1er 95', src:['MOH', 'DAMA', 'DHIS2', 'SCAN'], age:true},
+    {id:'HTS_INDEX', g:'1er 95', src:['MOH', 'DAMA', 'SCAN'], age:true},
+    {id:'HTS_INDEX_POS', g:'1er 95', src:['MOH', 'DAMA', 'SCAN'], age:true},
+    {id:'TB_STAT_DEN', g:'1er 95', src:['MOH', 'DAMA'], age:true},
+    {id:'TB_STAT_NUM', g:'1er 95', src:['MOH', 'DAMA'], age:true},
+    {id:'TB_STAT_KP', l:'TB_STAT — connus positifs', g:'1er 95', src:['DAMA'], age:true},
+    {id:'TB_STAT_NP', l:'TB_STAT — nouveaux positifs', g:'1er 95', src:['DAMA'], age:true},
+    {id:'TB_STAT_NN', l:'TB_STAT — nouveaux négatifs', g:'1er 95', src:['DAMA'], age:true},
+    {id:'TB_STAT_RN', l:'TB_STAT — négatifs récents', g:'1er 95', src:['DAMA'], age:true},
+    {id:'TX_NEW', g:'2e 95', src:['MOH', 'DAMA', 'DHIS2'], age:true},
     {id:'FILE_ACTIVE', l:'File active', g:'2e 95', src:['MOH', 'DAMA', 'DHIS2'], age:true, stock:true},
-    {id:'TX_CURR', g:'2e 95', src:['DAMA', 'DATIM'], age:true, stock:true},
-    {id:'TX_TB', l:'TX_TB (dépistés positifs TB)', g:'2e 95', src:['DAMA', 'DATIM'], age:true},
-    {id:'TB_PREV', g:'2e 95', src:['DAMA', 'DATIM'], age:true},
+    {id:'TX_CURR', g:'2e 95', src:['DAMA'], age:true, stock:true},
+    {id:'TX_TB', l:'TX_TB (dépistés positifs TB)', g:'2e 95', src:['DAMA'], age:true},
+    {id:'TB_PREV', g:'2e 95', src:['DAMA'], age:true},
     {id:'ARV_PICK', l:'Patients ayant retiré leurs ARV (registre TARV)', g:'Gestion des produits', src:['MOH', 'DAMA'], age:true},
     {id:'ARV_DISP', l:'Concordance TARV / dispensation : clients servis', g:'Gestion des produits', src:['DISP'], age:false},
     {id:'ARV_MONTHS', l:'Concordance TARV / dispensation : mois de traitement servis', g:'Gestion des produits', src:['DISP'], age:false}
@@ -15979,6 +15984,7 @@ function viewDqaFill0(formId, sid){
       body = pick + `<div class="card"><div class="row" style="justify-content:space-between;align-items:baseline">
         <h3 style="margin:0">${esc(cur.l || cur.id)}</h3><label class="xs"><input type="checkbox" ${v.na ? 'checked' : ''} ${lock ? 'disabled' : ''}
           onchange="dqaWhy(${K(formId)},${K(sid)},${K(cur.id)},'na',this.checked)"> ${L ? 'Non applicable au site' : 'Not applicable here'}</label></div>
+        <p class="xs muted" style="margin:2px 0 4px"><b>${esc(DQA_SRC_NOTE)}</b></p>
         <p class="xs muted" style="margin:2px 0 8px">${L ? 'Recompter dans le registre primaire, puis recopier chaque source telle que rapportée. VF = recompté ÷ rapporté × 100.' : 'Recount in the primary register, then copy each source as reported. VF = recounted ÷ reported × 100.'}</p>
         <div class="tw"><table><thead><tr><th>${L ? 'Mois' : 'Month'}</th><th>${L ? 'Âge' : 'Age'}</th>${srcs.map(s => `<th>${esc(s === 'REG' ? (L ? 'Registre (recompté)' : 'Register (recount)') : (DQA_SRC[s] || s))}</th>`).join('')}</tr></thead>
         <tbody>${rows}${qrow}</tbody></table></div>
