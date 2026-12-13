@@ -19,7 +19,7 @@ var API_BASE = 'https://athecs.pages.dev/api';
  *   4. In the app: Console Super Utilisateur ▸ Paramètres ▸ paste the URL ▸ Save.
  */
 
-var SCRIPT_VERSION = '6.3.0';   // 6: the Cloudflare server   // the app checks this: a mismatch means an old deployment
+var SCRIPT_VERSION = '6.4.0';   // 6: the Cloudflare server   // the app checks this: a mismatch means an old deployment
 
 /* The version of index.html the region is supposed to be running. Every phone
    compares its own APP_VERSION against this on every single pull, and says so
@@ -4202,14 +4202,25 @@ function approveFormEntry(p, caller){
   if(st === 'DRAFT') return {ok:false, error:'entry is still a draft'};
 
   var on = p.approved === false ? false : true;
-  /* v6.3.0: a second pair of eyes — nobody approves a page they filled themselves */
-  var who = String(caller || (p && p.uid) || '');
-  if(on && who && who === String(row.filled_uid || ''))
-    return {ok:false, refused:true, error:'a page is approved by somebody other than the person who filled it'};
+  /* v6.4.0: approving (or withdrawing an approval) belongs to an identified admin or
+     super user holding the page's facility or district in scope — the same rule the
+     app applies when it shows the button. Refusals go to the Journal. */
+  var who = String(caller || '').trim(), acct = who ? userRow(who) : null;
+  var role = String((acct || {})['role'] || '').toUpperCase();
+  var why = !acct ? 'caller not identified'
+    : (role !== 'ADMIN' && role !== 'SUPER') ? 'this account does not approve pages'
+    : !recIn_(scopeFor(who), {entry_id:row.entry_id, site_id:row.site_id}) ? 'this page is outside your scope'
+    : (on && who === String(row.filled_uid || '')) ? 'a page is approved by somebody other than the person who filled it'
+    : '';
+  if(why){
+    saveAudit({id:'RA-' + new Date().getTime(), ts:new Date().getTime(), user:String((acct || {})['name'] || ''), uid:who,
+      action:'REFUSED', entity:'formApprove', detail:id + ': ' + why});
+    return {ok:false, refused:true, error:why};
+  }
   patch('FORM_ENTRIES', 'entry_id', id, {
     status:       on ? 'APPROVED' : 'SUBMITTED',
-    approved_by:  on ? String(p.by  || '') : '',
-    approved_uid: on ? String(p.uid || '') : '',
+    approved_by:  on ? String(acct['name'] || p.by || '') : '',
+    approved_uid: on ? who : '',
     approved_at:  on ? new Date() : '',
     updated_at:   new Date()
   });
