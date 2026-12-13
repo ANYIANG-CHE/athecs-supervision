@@ -217,12 +217,17 @@ async function refresh(){
   }
 }
 
+self.addEventListener('activate', e => e.waitUntil(caches.open(CACHE).then(c => c.keys()
+  .then(ks => Promise.all(ks.filter(r => /\/api(\/|\?|$)/.test(new URL(r.url).pathname + '?')).map(r => c.delete(r)))))
+  .catch(() => {})));
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
   let url;
   try { url = new URL(e.request.url); } catch (err) { return; }
   if (url.origin !== self.location.origin) return;
   if (STANDALONE.test(url.pathname)) return;     /* see the note above isDoc() */
+  /* the server lives at /api on this address: its answers are live, never cached (v5.16.2) */
+  if (/(^|\/)api(\/|$)/.test(url.pathname)) return;
   const job = revalidate(e.request);
   e.waitUntil(job);
   e.respondWith(serve(e.request, job));
