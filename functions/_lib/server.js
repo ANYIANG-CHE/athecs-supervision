@@ -19,7 +19,7 @@ var API_BASE = 'https://athecs.pages.dev/api';
  *   4. In the app: Console Super Utilisateur ▸ Paramètres ▸ paste the URL ▸ Save.
  */
 
-var SCRIPT_VERSION = '6.1.0';   // 6: the Cloudflare server   // the app checks this: a mismatch means an old deployment
+var SCRIPT_VERSION = '6.2.0';   // 6: the Cloudflare server   // the app checks this: a mismatch means an old deployment
 
 /* The version of index.html the region is supposed to be running. Every phone
    compares its own APP_VERSION against this on every single pull, and says so
@@ -279,6 +279,9 @@ var TABS = {
                  'status','created_by','created_uid','created_at','updated_at'],
   REQ_ANSWERS:  ['answer_id','req_id','uid','name','value','comment','file_url','status',
                  'review_note','reviewed_by','answered_at','updated_at'],
+  /* v6.2.0: the follow-up of a mentorship / DQA recommendation, kept apart from the
+     page so that resolving one never touches the approved, signed answers. */
+  REC_STATUS:   ['rec_id','entry_id','site_id','k','item','status','note','by_name','uid','at'],
   FORMS:        ['form_id','title','subtitle','status','scope','fillers',
                  'opens','closes','version','updated_by','updated_at',
                  'layout','layout2','layout3','layout4'],
@@ -919,6 +922,7 @@ function doPost(e){
       case 'request':     return json(saveRequest(p, String(b.uid || '')));
       case 'reqAnswer':   return json(saveReqAnswer(p, String(b.uid || '')));
       case 'reqReview':   return json(reviewReqAnswer(p, String(b.uid || '')));
+      case 'recStatus':   return json(saveRecStatus(p, String(b.uid || '')));
       case 'formApprove': return json(approveFormEntry(p));
       case 'formSign':    return json(signForm(p));
       case 'formDelete':  return json(deleteFormEntry(p));
@@ -1263,6 +1267,9 @@ function doGet(e){
        of them for a console account; answers likewise. */
     var rq = reqVisible(mid);
     out.requests = rq.requests; out.reqAnswers = rq.answers;
+    out.recStatus = rowsOf('REC_STATUS').filter(function(r){ return String(r.rec_id || '') && recIn_(sc, r); }).map(function(r){
+      return {id:String(r.rec_id), entryId:String(r.entry_id || ''), k:String(r.k || ''), item:String(r.item || ''),
+              st:String(r.status || 'OPEN'), note:String(r.note || ''), by:String(r.by_name || ''), at:tms(r.at) || 0}; });
 
     /* Pages deleted since this phone last asked, so it drops its copy too. */
     out.formGone = rowsOf('FORM_GONE').filter(function(r){
@@ -4740,6 +4747,34 @@ function reqVisible(uid){
   });
   return {requests:reqs.map(reqOut_), answers:ans.map(ansOut_)};
 }
+/* A district page (DIST-…) belongs to its district; any other page to its facility. */
+function recIn_(sc, r){
+  if(sc.all) return true;
+  var sid = String(r.site_id || '');
+  if(sid.indexOf('DIST-') === 0){
+    var e = rowsOf('FORM_ENTRIES').filter(function(x){ return String(x.entry_id) === String(r.entry_id); })[0] || {};
+    return sc.districts.indexOf(String(e.district || '')) >= 0 || (!sc.districts.length && sc.regions.length > 0);
+  }
+  return siteIn(sc, sid);
+}
+/* Whoever holds the page's site in scope — the mentor, the Cordo/Major of the district,
+   the facility, the district team for its district page — may move a recommendation
+   to ongoing or resolved. The answers, the approval and the signatures stay as they are. */
+function saveRecStatus(p, uid){
+  var who = userRow(uid);
+  if(!who) return {ok:false, refused:true, error:'unknown account'};
+  var e = rowsOf('FORM_ENTRIES').filter(function(r){ return String(r.entry_id) === String((p && p.entryId) || ''); })[0];
+  if(!e) return {ok:false, error:'unknown page'};
+  var k = String(p.k || ''), item = String(p.item || '').slice(0, 60), st = String(p.st || '').toUpperCase();
+  if(['a', 'v', 'plan'].indexOf(k) < 0 || !item) return {ok:false, error:'bad recommendation'};
+  if(['OPEN', 'ONGOING', 'RESOLVED'].indexOf(st) < 0) return {ok:false, error:'bad status'};
+  if(!recIn_(scopeFor(uid), {entry_id:e.entry_id, site_id:e.site_id}))
+    return {ok:false, refused:true, error:'this page is outside your scope'};
+  var id = String(e.entry_id) + '|' + k + '|' + item;
+  upsert('REC_STATUS', 'rec_id', id, {rec_id:id, entry_id:String(e.entry_id), site_id:String(e.site_id || ''), k:k, item:item,
+    status:st, note:String(p.note || '').slice(0, 1000), by_name:String(who['name'] || ''), uid:uid, at:new Date()});
+  return {ok:true};
+}
 function saveRequest(p, uid){
   if(!isConsole_(uid)) return {ok:false, refused:true, error:'only a console account can send a request'};
   var id = String((p && p.id) || '').trim();
@@ -4795,7 +4830,7 @@ export function configure(env){
 }
 export function freshRequest(){ _SS = null; freshCaches(); }
 export {merge3};
-export const FN = {activerAdmin, activerAdmin2, etatDesComptes, scopeList, gradeOf, remplirSites, rowOfSite, setup, backfillScope, scopeFor, siteIndex, districtRegion, districtIn, siteIn, minePull, authorOf, userInScope, ensureSlots, addMissingColumns, driveFolder, sheet, headerMap, upsert, patch, saveFile, doPost, freshCaches, doGet, mergeAccounts, repoint, repointRaw, sixDigits, assignSlot, recodeSlot, releaseSlot, pinSalt, pinDigest, pinSet, pinVerify, claimSlot, nouveauCodeAdmin, rowsOf, rowsTail, tms, fmtDate, reviveVisit, reviveCycle, flatAnswer, withReset, json, userRow, saveUser, narrowWrite, roleRequest, roleGrant, scopeSet, visitRow_, penSet, penReq, roleRevoke, setUserFlags, userRows, saveSiteReq, saveVisit, claimedVisitRows, liveVisitRows, markConflicts, resolveConflict, deleteRowsWhere, writeAnswers, saveSites, saveThread, saveMessage, saveQuestions, publishQuestions, saveCycle, saveAudit, round1, beforeReset, getSetting, setSetting, remiseAZero, remiseAZeroAvecComptes, startFresh, startFreshIncludingUsers, doReset, clearRows, repairUsers, headerReport, seedFromApp, dashNamesOn, dashCodes, dashLate, dashRegister, dashPayload, visitScores, visitFill, dashAtlas, dashAhd, publishForm, saveFormEntry, contentHash, voidSignatures, approveFormEntry, saveSyncReport, deleteFormEverywhere, deleteFormEntry, signForm, writeSignature, hasBoth, publishFM_FY27, setFMPeople, setFMOfficers, setFMPrinters, closeFM_FY27, archiveFM_FY27, publishAHD, closeAHD, archiveAHD, dtaaLayoutNow, dtaaPublishAs, setFormStatus, devDTAA, publishDTAA, reopenDTAA, closeDTAA, archiveDTAA, isConsole_, reqFor_, reqOut_, ansOut_, reqVisible, saveRequest, saveReqAnswer, reviewReqAnswer};
+export const FN = {activerAdmin, activerAdmin2, etatDesComptes, scopeList, gradeOf, remplirSites, rowOfSite, setup, backfillScope, scopeFor, siteIndex, districtRegion, districtIn, siteIn, minePull, authorOf, userInScope, ensureSlots, addMissingColumns, driveFolder, sheet, headerMap, upsert, patch, saveFile, doPost, freshCaches, doGet, mergeAccounts, repoint, repointRaw, sixDigits, assignSlot, recodeSlot, releaseSlot, pinSalt, pinDigest, pinSet, pinVerify, claimSlot, nouveauCodeAdmin, rowsOf, rowsTail, tms, fmtDate, reviveVisit, reviveCycle, flatAnswer, withReset, json, userRow, saveUser, narrowWrite, roleRequest, roleGrant, scopeSet, visitRow_, penSet, penReq, roleRevoke, setUserFlags, userRows, saveSiteReq, saveVisit, claimedVisitRows, liveVisitRows, markConflicts, resolveConflict, deleteRowsWhere, writeAnswers, saveSites, saveThread, saveMessage, saveQuestions, publishQuestions, saveCycle, saveAudit, round1, beforeReset, getSetting, setSetting, remiseAZero, remiseAZeroAvecComptes, startFresh, startFreshIncludingUsers, doReset, clearRows, repairUsers, headerReport, seedFromApp, dashNamesOn, dashCodes, dashLate, dashRegister, dashPayload, visitScores, visitFill, dashAtlas, dashAhd, publishForm, saveFormEntry, contentHash, voidSignatures, approveFormEntry, saveSyncReport, deleteFormEverywhere, deleteFormEntry, signForm, writeSignature, hasBoth, publishFM_FY27, setFMPeople, setFMOfficers, setFMPrinters, closeFM_FY27, archiveFM_FY27, publishAHD, closeAHD, archiveAHD, dtaaLayoutNow, dtaaPublishAs, setFormStatus, devDTAA, publishDTAA, reopenDTAA, closeDTAA, archiveDTAA, isConsole_, reqFor_, reqOut_, ansOut_, reqVisible, saveRequest, saveReqAnswer, reviewReqAnswer, recIn_, saveRecStatus};
 
 /* Three-way merge of one page's answers (v6). B: what the sender started from,
    S: what is stored, C: what the sender has now. Objects are merged key by key;
