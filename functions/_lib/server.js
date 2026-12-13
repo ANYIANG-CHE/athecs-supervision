@@ -19,7 +19,7 @@ var API_BASE = 'https://athecs.pages.dev/api';
  *   4. In the app: Console Super Utilisateur ▸ Paramètres ▸ paste the URL ▸ Save.
  */
 
-var SCRIPT_VERSION = '6.2.0';   // 6: the Cloudflare server   // the app checks this: a mismatch means an old deployment
+var SCRIPT_VERSION = '6.3.0';   // 6: the Cloudflare server   // the app checks this: a mismatch means an old deployment
 
 /* The version of index.html the region is supposed to be running. Every phone
    compares its own APP_VERSION against this on every single pull, and says so
@@ -923,7 +923,7 @@ function doPost(e){
       case 'reqAnswer':   return json(saveReqAnswer(p, String(b.uid || '')));
       case 'reqReview':   return json(reviewReqAnswer(p, String(b.uid || '')));
       case 'recStatus':   return json(saveRecStatus(p, String(b.uid || '')));
-      case 'formApprove': return json(approveFormEntry(p));
+      case 'formApprove': return json(approveFormEntry(p, String(b.uid || '')));
       case 'formSign':    return json(signForm(p));
       case 'formDelete':  return json(deleteFormEntry(p));
       case 'syncReport':  return json(saveSyncReport(p));
@@ -1244,10 +1244,15 @@ function doGet(e){
               opens:fmtDate(r.opens), closes:fmtDate(r.closes),
               version:Number(r.version) || 1, layout:layout};
     });
+    var repForms = {};
+    out.forms.forEach(function(f){ var k = String(((f.layout || {}).kind) || ''); if(k === 'tm' || k === 'dqa') repForms[f.id] = true; });
     out.formEntries = rowsOf('FORM_ENTRIES').filter(function(r){
       if(!(tms(r.updated_at) > since)) return false;
-      /* district staff receive their district page, never the facilities' instrument pages */
-      if(distOnly && String(r.site_id || '').indexOf('DIST-') !== 0) return false;
+      /* district staff receive their district page and, since v6.3.0, the SUBMITTED mentorship
+         and DQA pages of their district's facilities (to read the report and follow up the
+         recommendations) — never another instrument's pages, never a draft */
+      if(distOnly && String(r.site_id || '').indexOf('DIST-') !== 0
+         && !(repForms[String(r.form_id || '')] && ['SUBMITTED', 'APPROVED', 'SIGNED'].indexOf(String(r.status || '').toUpperCase()) >= 0)) return false;
       return siteIn(sc, r.site_id) || String(r.filled_uid||'') === mid;
     }).map(function(r){
       var data = null;
@@ -4186,7 +4191,7 @@ function voidSignatures(formId, siteId, why){
   return n;
 }
 
-function approveFormEntry(p){
+function approveFormEntry(p, caller){
   var id = String((p && p.id) || '').trim();
   if(!id) return {ok:false, error:'no entry id'};
   var row = rowsOf('FORM_ENTRIES').filter(function(r){
@@ -4197,6 +4202,10 @@ function approveFormEntry(p){
   if(st === 'DRAFT') return {ok:false, error:'entry is still a draft'};
 
   var on = p.approved === false ? false : true;
+  /* v6.3.0: a second pair of eyes — nobody approves a page they filled themselves */
+  var who = String(caller || (p && p.uid) || '');
+  if(on && who && who === String(row.filled_uid || ''))
+    return {ok:false, refused:true, error:'a page is approved by somebody other than the person who filled it'};
   patch('FORM_ENTRIES', 'entry_id', id, {
     status:       on ? 'APPROVED' : 'SUBMITTED',
     approved_by:  on ? String(p.by  || '') : '',

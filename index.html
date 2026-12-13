@@ -1071,27 +1071,25 @@ tbody tr:hover{background:var(--brand-tint)}
 .hub-seg{display:flex;gap:4px;padding:4px;border-radius:14px;background:var(--brand-tint,#EDF4FC);margin:0 0 14px}
 .hub-seg button{flex:1;border:0;background:transparent;padding:10px 8px;border-radius:10px;font:inherit;font-weight:650;color:var(--ink-2,#445);cursor:pointer;transition:background .2s,color .2s,box-shadow .2s}
 .hub-seg button.on{background:var(--surface);color:var(--brand,#0B3C71);box-shadow:0 2px 8px -2px rgba(11,60,113,.25)}
-.hub-grp{margin:0 0 16px}
+.hub-grp{margin:0 0 20px}
 .hub-grp h4{margin:0 0 8px;font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3,#778);font-weight:750}
-.hub-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
-.hub-card{--t:#1B6EC2;position:relative;display:flex;align-items:center;gap:12px;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;
-  padding:14px 14px 14px 12px;border-radius:14px;border:1px solid var(--line,#E3E8EF);background:var(--surface);
-  box-shadow:0 1px 2px rgba(16,24,40,.04);transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease}
-.hub-card::before{content:"";position:absolute;left:0;top:12px;bottom:12px;width:3px;border-radius:3px;background:var(--t);opacity:.85}
-.hub-card:hover:not(:disabled){transform:translateY(-2px);box-shadow:0 10px 24px -12px rgba(16,24,40,.28);border-color:color-mix(in srgb,var(--t) 40%,transparent)}
-.hub-card:focus-visible{outline:3px solid color-mix(in srgb,var(--t) 45%,transparent);outline-offset:2px}
-.hub-card:disabled{cursor:default;opacity:.62}
-.hub-ic{flex:0 0 42px;height:42px;display:grid;place-items:center;border-radius:12px;font-size:1.25rem;background:color-mix(in srgb,var(--t) 13%,transparent)}
-.hub-tx{flex:1;min-width:0;display:flex;flex-direction:column}
-.hub-tx b{font-size:.95rem;font-weight:700;line-height:1.25}
-.hub-tx span{font-size:.76rem;color:var(--ink-2,#556);line-height:1.4;margin-top:2px}
-.hub-badge{flex:0 0 auto;min-width:24px;padding:2px 8px;border-radius:999px;font-size:.75rem;font-weight:750;text-align:center;background:var(--warn-tint);color:var(--warn)}
+.hub-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:12px}
+.hub-head{margin:4px 0 14px}.hub-head h2{margin:6px 0 4px;font-size:1.6rem}.hub-head p{margin:0;color:var(--ink-2);max-width:70ch}
+.hub-card{--t:#1B6EC2;display:grid;grid-template-columns:46px minmax(0,1fr) auto;gap:12px;align-items:center;width:100%;min-height:76px;text-align:left;font:inherit;color:inherit;cursor:pointer;
+  padding:14px;border-radius:16px;border:1px solid var(--line);background:var(--surface);box-shadow:0 1px 2px rgba(16,24,40,.05);transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease}
+.hub-card:hover:not(:disabled){transform:translateY(-2px);box-shadow:0 12px 26px -14px rgba(11,60,113,.45);border-color:var(--t)}
+.hub-card:focus-visible{outline:3px solid var(--t);outline-offset:2px}
+.hub-card:disabled{cursor:default}
+.hub-card:disabled .hub-ic{filter:saturate(.35);opacity:.75}
+.hub-ic{width:46px;height:46px;display:grid;place-items:center;border-radius:13px;background:var(--t);color:#fff;font-weight:800;font-size:.95rem;letter-spacing:.02em;box-shadow:inset 0 -2px 0 rgba(0,0,0,.12)}
+.hub-tx{display:flex;flex-direction:column;min-width:0}
+.hub-tx b{font-size:.98rem;font-weight:700;line-height:1.25}
+.hub-tx span{font-size:.8rem;color:var(--ink-2);line-height:1.4;margin-top:3px}
+.hub-badge{min-width:28px;padding:3px 9px;border-radius:999px;font-size:.8rem;font-weight:800;text-align:center;background:var(--warn-tint);color:var(--warn)}
 .hub-badge.r{background:var(--bad-tint);color:var(--bad)}.hub-badge.g{background:var(--ok-tint);color:var(--ok)}
-.hub-go{flex:0 0 auto;color:var(--ink-3,#99a);font-weight:700;transition:transform .18s ease,color .18s ease}
-.hub-card:hover:not(:disabled) .hub-go{transform:translateX(3px);color:var(--t)}
 .hub-card[data-tone=clin]{--t:#0E8A7A}.hub-card[data-tone=fin]{--t:#C27A00}.hub-card[data-tone=dqa]{--t:#6B4FD8}
 .hub-card[data-tone=dist]{--t:#2F4FB5}.hub-card[data-tone=sup]{--t:#1B6EC2}.hub-card[data-tone=usr]{--t:#1F8A4C}
-.hub-card[data-tone=inst]{--t:#5B6B82}.hub-card[data-tone=req]{--t:#D9572B}.hub-card[data-tone=rep]{--t:#0B7FA8}.hub-card[data-tone=ok]{--t:#4C5A6E}
+.hub-card[data-tone=inst]{--t:#5B6B82}.hub-card[data-tone=arc]{--t:#5B6B82}.hub-card[data-tone=req]{--t:#D9572B}.hub-card[data-tone=rep]{--t:#0B7FA8}.hub-card[data-tone=ok]{--t:#4C5A6E}
 .tm-it.rec-resolved{opacity:.7;border-left:3px solid #1F8A4C}.tm-it.rec-ongoing{border-left:3px solid #C27A00}
 .tm-part{display:flex;gap:6px;margin-top:10px}
 @media (prefers-reduced-motion:reduce){.hub-hero.anim,.hub-hero.anim::after,.hub-hero.anim .hub-acr span,.hub-hero.anim .hub-acr i,.hub-hero.anim .hub-acr b{animation:none}
@@ -1124,7 +1122,7 @@ tbody tr:hover{background:var(--brand-tint)}
    NACC powered by ICAP Global Health  © 2025-2026
    ===================================================================== */
 const SHEET_ID = '1tmejPIhf6L2mkL7CkZZ_0Sllcz8-So96Qh4v-SewqAo';
-const APP_VERSION = '5.18.0';
+const APP_VERSION = '5.19.0';
 /* The public dashboard. A separate, online-only page: nothing of it is downloaded
    to a phone. Central level can override this per console in Réglages. */
 /* Relative on purpose. dashboard.html sits beside index.html, so this
@@ -2728,6 +2726,11 @@ function dashHomeCard(){
   </div>`;
 }
 
+function navReq(navKey){
+  if(typeof reqOn !== 'function' || !reqOn()) return '';
+  const n = reqTodo().length;
+  return `<a href="#/req" class="${navKey==='req'?'on':''}">${LANG==='fr'?'Demandes':'Requests'}${n?' <span class="badge">'+n+'</span>':''}</a>`;
+}
 function navDash(){
   const L = LANG === 'fr';
   const url = (DB.d.config.dashUrl || DASH_URL || '').trim();
@@ -2746,21 +2749,23 @@ function shell(inner, navKey){
   const nav = (!u || navKey === 'none') ? '' : isDistStaff(u) ? `
    <div class="nav">
      <a href="#/home" onclick="goHome();return false" class="${navKey==='home'?'on':''}">${LANG==='fr'?'Mon district':'My district'}</a>
+     ${navReq(navKey)}
      <a href="#/chat" class="${navKey==='chat'?'on':''}">${T('chat')}${unread()?' <span class="badge">'+unread()+'</span>':''}</a>
      ${navDash()}
    </div>` : (isSite() ? `
    <div class="nav">
      <a href="#/home" onclick="goHome();return false" class="${navKey==='home'?'on':''}">${LANG==='fr'?'Ma formation sanitaire':'My facility'}</a>
+     ${navReq(navKey)}
      <a href="#/chat" class="${navKey==='chat'?'on':''}">${T('chat')}${unread()?' <span class="badge">'+unread()+'</span>':''}</a>
      ${navDash()}
    </div>` : `
    <div class="nav">
      <a href="#/home" onclick="goHome();return false" class="${navKey==='home'?'on':''}">${T('home')}</a>
-     <a href="#/visits" class="${navKey==='visits'?'on':''}">${T('visits')}</a>
-     <a href="#/dash" class="${navKey==='dash'?'on':''}">${T('dash')}</a>
+     <a href="#/sup" class="${navKey==='sup'?'on':''}">Supervision</a>
+     ${isSuper()?`<a href="#/maint" class="${navKey==='maint'?'on':''}">Maintenance</a>`:''}
+     ${navReq(navKey)}
      <a href="#/chat" class="${navKey==='chat'?'on':''}">${T('chat')}${unread()?' <span class="badge">'+unread()+'</span>':''}</a>
-     ${isSuper()?`<a href="#/admin" class="${navKey==='admin'?'on':''}">${T('admin')}</a>`:''}
-     ${navDash()}
+     <a href="#/dash" class="${navKey==='dash'?'on':''}">${LANG==='fr'?'Tableaux de bord':'Dashboards'}</a>
    </div>`);
   return `${demoBar()}
   <div class="topbar">
@@ -3040,7 +3045,7 @@ function render(){
   if(isDistStaff(u)){
     /* district staff: the district's assessments and their messages, nothing of the mentorship */
     if(r[0]==='chat') return paint(viewChat(r[1]), 'chat', r);
-    if(r[0]==='req') return paint(viewReq(r[1]), 'home', r);
+    if(r[0]==='req') return paint(viewReq(r[1]), 'req', r);
     if(r[0]==='reps') return paint(viewReps(), 'home', r);
     if(r[0]==='rep') return paint(viewRep(r[1], r[2]), 'home', r);
     if(r[0]==='fm' && fmVisible().length){
@@ -3057,7 +3062,7 @@ function render(){
     if(r[0]==='report' && mySiteIds().includes((DB.d.visits.find(v=>v.id===r[1])||{}).siteId))
       return paint(viewReport(r[1]), 'home', r);
     if(r[0]==='chat') return paint(viewChat(r[1]), 'chat', r);
-    if(r[0]==='req') return paint(viewReq(r[1]), 'home', r);
+    if(r[0]==='req') return paint(viewReq(r[1]), 'req', r);
     if(r[0]==='reps') return paint(viewReps(), 'home', r);
     if(r[0]==='rep') return paint(viewRep(r[1], r[2]), 'home', r);
     /* A declaration is addressed to a HAT, not to a space. A coordinator who
@@ -3072,25 +3077,28 @@ function render(){
   }
   switch(r[0]){
     case 'home':   html=viewHome(); break;
-    case 'report': html=viewReport(r[1]); key='visits'; break;
+    case 'report': html=viewReport(r[1]); key='sup'; break;
     case 'new':    html=viewNewVisit(); break;   // refuses a console account itself
-    case 'visit':  html=viewVisit(r[1], r[2]||'q', r[3]); key='visits'; break;
-    case 'visits': html=viewVisits(); break;
+    case 'visit':  html=viewVisit(r[1], r[2]||'q', r[3]); key='sup'; break;
+    case 'visits': html=viewVisits(); key='sup'; break;
     case 'dash':   html=viewDash(); break;
     case 'chat':   html=viewChat(r[1]); break;
-    case 'admin':  html=isSuper()?viewAdmin(r[1]||'supervisions', r[2]):'<div class="banner b-err">Accès refusé.</div>'; break;
-    case 'sitereq':html=viewSiteReq(r[1]); key='visits'; break;
+    case 'admin':  html=isSuper()?viewAdmin(r[1]||'supervisions', r[2]):'<div class="banner b-err">Accès refusé.</div>'; key=(r[1]||'supervisions')==='supervisions'?'sup':'maint'; break;
+    case 'sitereq':html=viewSiteReq(r[1]); key='maint'; break;
     /* declarations — a road of its own; nothing above it is touched */
-    case 'tmq': html = viewTmEditor(r[1]); key='home'; break;
-    case 'dqar': html = viewDqaReport(r[1], r[2]); key='home'; break;
-    case 'req':  html = viewReq(r[1]); key='home'; break;
-    case 'reps': html = viewReps(); key='home'; break;
-    case 'rep':  html = viewRep(r[1], r[2]); key='home'; break;
+    case 'tmq': html = viewTmEditor(r[1]); key='maint'; break;
+    case 'dqar': html = viewDqaReport(r[1], r[2]); key='sup'; break;
+    case 'req':  html = viewReq(r[1]); key='req'; break;
+    case 'reps': html = viewReps(); key='sup'; break;
+    case 'rep':  html = viewRep(r[1], r[2]); key='sup'; break;
+    case 'sup':  html = viewSup(); break;
+    case 'maint': html = isSuper() ? viewMaint() : viewHome(); key = isSuper() ? 'maint' : 'home'; break;
+    case 'archives': html = isSuper() ? viewArchives() : viewHome(); key = isSuper() ? 'maint' : 'home'; break;
     case 'fm':
       /* #/fm chooses · #/fm/<form> opens one · #/fm/<form>/<site> opens a page */
       if(r[1] && r[2]) html = viewFormFill(r[1], r[2]);
       else { FM_PICK = r[1] || ''; html = viewForms(); }
-      key='home'; break;
+      key = fmForms().some(x => x.id === r[1] && !hubLive(x)) ? 'maint' : 'sup'; break;
     default: html=viewHome(); key='home';
   }
   paint(html, key, r);
@@ -7857,7 +7865,7 @@ let DASH={cycle:'', district:'', site:''};
    The coordination team compares districts. A supervisor needs their own districts and,
    above all, the facility they have just supervised. So the dashboard splits in two, and a
    supervisor is never shown another district's figures. */
-function viewDash(){ return can('dashRegional') ? viewDashRegional() : viewDashMine(); }
+function viewDash(){ return dashHomeCard() + (can('dashRegional') ? viewDashRegional() : viewDashMine()); }
 
 /* An EMPTY scope means NOTHING, never everything.
    This used to return null for an empty list, and every caller reads null as
@@ -8726,10 +8734,11 @@ function viewAdmin(tab){
   const ALL_TABS = ['supervisions','cycles','approvals','questions','sites',
                     'users','cfg','audit','slots','sync','inst'];
   if(!ALL_TABS.includes(tab)) tab = 'supervisions';
+  const here = (tabs.filter(t => t[0] === tab)[0] || [tab, ''])[1].replace(/ <span.*$/, '');
+  const up = tab === 'supervisions' ? ['#/sup', 'Supervision'] : ['#/maint', 'Maintenance'];
   return `<div class="card tight"><div class="spread">
-      <h2 style="margin:0">${T('admin')}</h2>${scopeChip()}</div></div>
-  <div class="secnav" id="tabnav">${tabs.map(t=>`<button class="${tab===t[0]?'on':''}" ${
-    tab===t[0]?'disabled aria-current="page"':''} onclick="go('#/admin/${t[0]}')">${t[1]}</button>`).join('')}</div>
+      <div><button class="btn sec sm" onclick="go('${up[0]}')">‹ ${up[1]}</button>
+      <h2 style="margin:8px 0 0">${tab === 'supervisions' ? (L ? 'Mentorat Cordos / Majors — revue' : 'Cordos / Majors mentorship — review') : here}</h2></div>${scopeChip()}</div></div>
   ${ tab==='slots'? (can('slotAssign')?admSlots():scopeDenied('slotAssign'))
    : tab==='supervisions'?admVisits()
    : tab==='cycles'?    (can('cycleManage')  ?admCycles()   :scopeDenied('cycleManage'))
@@ -13027,6 +13036,7 @@ function fmReopen(formId, siteId){
 }
 function fmApprove(formId, siteId, on){
   const e = fmEntry(formId, siteId); if(!e) return;
+  if(on && fmSelf(e)) return toast(LANG === 'fr' ? 'Une autre personne approuve la page que vous avez remplie.' : 'Somebody else approves a page you filled.', 3500);
   const u = me() || {};
   e.status = on ? 'APPROVED' : 'SUBMITTED';
   DB.save();
@@ -14280,7 +14290,7 @@ function fmActionBar(f, formId, siteId, e, st, settled){
             : '')
         : `<button class="btn sec" id="fm-draft" onclick="fmSave('${formId}','${siteId}','DRAFT')">Save draft</button>
            <button class="btn" id="fm-sub" onclick="fmSubmit('${formId}','${siteId}')">Submit this site</button>`}
-      ${(can('formApprove') && fmEntryInScope(e) && st === 'SUBMITTED')
+      ${(can('formApprove') && fmEntryInScope(e) && st === 'SUBMITTED' && !fmSelf(e))
         ? `<button class="btn" onclick="fmApprove('${formId}','${siteId}',true)">Verify and approve</button>` : ''}
       ${(can('formReturn') && fmEntryInScope(e) && (st === 'SUBMITTED' || st === 'APPROVED'))
         ? `<button class="btn sec" onclick="fmRevert('${formId}','${siteId}')">Send back to the site</button>` : ''}
@@ -15377,7 +15387,7 @@ function tmBar(f, formId, sid, e, st, settled, gaps){
       ${settled ? (mine && st === 'SUBMITTED' ? `<button class="btn sec" onclick="fmReopen(${K(formId)},${K(sid)})">${L ? 'Modifier la copie soumise' : 'Edit the submitted copy'}</button>` : '')
         : mine ? `<button class="btn sec" onclick="fmSave(${K(formId)},${K(sid)},'DRAFT')">${L ? 'Enregistrer le brouillon' : 'Save draft'}</button>
            <button class="btn" ${gaps.length ? 'disabled' : ''} onclick="tmSubmit(${K(formId)},${K(sid)})">${L ? 'Soumettre' : 'Submit'}</button>` : ''}
-      ${can('formApprove') && st === 'SUBMITTED' ? `<button class="btn ok" onclick="fmApprove(${K(formId)},${K(sid)},true)">✓ ${L ? 'Approuver' : 'Approve'}</button>` : ''}
+      ${can('formApprove') && st === 'SUBMITTED' && !fmSelf(e) ? `<button class="btn ok" onclick="fmApprove(${K(formId)},${K(sid)},true)">✓ ${L ? 'Approuver' : 'Approve'}</button>` : ''}
       ${can('formReturn') && (st === 'SUBMITTED' || st === 'APPROVED') ? `<button class="btn sec" onclick="fmRevert(${K(formId)},${K(sid)})">↩ ${L ? 'Renvoyer' : 'Send back'}</button>` : ''}
     </div></div>`;
 }
@@ -15411,7 +15421,7 @@ function viewTmList(f){
       <td style="text-align:right"><button class="btn sec sm" onclick="go('#/fm/${dtaaK(f.id)}/${dtaaK(u.id)}')">${e ? (L ? 'Ouvrir' : 'Open') : (L ? 'Remplir' : 'Fill')}</button></td></tr>`;
   }).join('');
   return `<div class="card">
-    <button class="btn sec sm" onclick="go('#/home')">‹ ${L ? 'Accueil' : 'Home'}</button>
+    <button class="btn sec sm" onclick="go(hubLive(f) ? '#/sup' : '#/archives')">‹ ${hubLive(f) ? 'Supervision' : 'Archives'}</button>
     <h2 style="margin:8px 0 2px">${esc(f.title || '')}</h2>
     <div class="small muted">${esc(tmMonths(f).join(', '))} · ${sub.length} / ${all.length} ${L ? 'soumis' : 'submitted'}</div>
     <div class="row" style="margin-top:10px;gap:6px">
@@ -15994,7 +16004,7 @@ function tmBarButtons(f, formId, sid, st, settled, gaps){
     ${settled ? (mine && st === 'SUBMITTED' ? `<button class="btn sec" onclick="fmReopen(${K(formId)},${K(sid)})">${L ? 'Modifier la copie soumise' : 'Edit the submitted copy'}</button>` : '')
       : mine ? `<button class="btn sec" onclick="fmSave(${K(formId)},${K(sid)},'DRAFT')">${L ? 'Enregistrer le brouillon' : 'Save draft'}</button>
          <button class="btn" ${gaps.length ? 'disabled' : ''} onclick="tmSubmit(${K(formId)},${K(sid)})">${L ? 'Soumettre' : 'Submit'}</button>` : ''}
-    ${can('formApprove') && st === 'SUBMITTED' ? `<button class="btn ok" onclick="fmApprove(${K(formId)},${K(sid)},true)">✓ ${L ? 'Approuver' : 'Approve'}</button>` : ''}
+    ${can('formApprove') && st === 'SUBMITTED' && !fmSelf(e) ? `<button class="btn ok" onclick="fmApprove(${K(formId)},${K(sid)},true)">✓ ${L ? 'Approuver' : 'Approve'}</button>` : ''}
     ${can('formReturn') && (st === 'SUBMITTED' || st === 'APPROVED') ? `<button class="btn sec" onclick="fmRevert(${K(formId)},${K(sid)})">↩ ${L ? 'Renvoyer' : 'Send back'}</button>` : ''}
   </div>`;
 }
@@ -16062,7 +16072,7 @@ function viewDqaList(f){
     return `<tr><td class="stick">${esc(u.district)}</td><td>${esc(u.facility)}</td><td>${st ? fmChip(st) : ''}</td>
       ${keyInds.map(ind => { const p = e ? dqaVf(dqaQuarter(e, ind, 'REG'), dqaQuarter(e, ind, 'DAMA')) : null; return `<td><span class="chip ${dqaBand(f, p)}">${dqaVfTxt(p)}</span></td>`; }).join('')}
       <td style="text-align:right"><button class="btn sec sm" onclick="go('#/fm/${dtaaK(f.id)}/${dtaaK(u.id)}')">${e ? (L ? 'Ouvrir' : 'Open') : (L ? 'Remplir' : 'Fill')}</button></td></tr>`; }).join('');
-  return `<div class="card"><button class="btn sec sm" onclick="go('#/home')">‹ ${LANG === 'fr' ? 'Accueil' : 'Home'}</button>
+  return `<div class="card"><button class="btn sec sm" onclick="go(hubLive(f) ? '#/sup' : '#/archives')">‹ ${hubLive(f) ? 'Supervision' : 'Archives'}</button>
     <h2 style="margin:8px 0 2px">${esc(f.title || '')}</h2>
     <div class="small muted">${esc(tmMonths(f).join(', '))} · ${sub.length} / ${all.length} ${L ? 'soumis' : 'submitted'}</div>
     <div class="row" style="margin-top:10px;gap:6px">
@@ -16421,100 +16431,129 @@ function hubHero(){
     <div class="hub-me"><b>${esc(u.name || '')}</b><span>${esc(rolesLabel(u))}${where ? ' · ' + esc(where) : ''}</span></div>
   </div>`;
 }
-function hubCard(ic, tone, title, sub, on, badge){
+/* v5.19.0 — one structure for every account: HOME (what to do now, then each activity),
+   SUPERVISION (everything filled in or reviewed), MAINTENANCE (everything else, with the
+   ARCHIVES of closed instruments). Approved by the coordination, 13 Dec 2026. */
+function hubCard(code, tone, title, sub, on, badge){
   return `<button class="hub-card" data-tone="${tone}" ${on ? `onclick="${on}"` : 'disabled'}>
-    <span class="hub-ic">${ic}</span><span class="hub-tx"><b>${title}</b><span>${sub}</span></span>
-    ${badge ? `<span class="hub-badge ${badge[0]}">${badge[1]}</span>` : ''}<span class="hub-go" aria-hidden="true">→</span></button>`;
+    <span class="hub-ic" aria-hidden="true">${code}</span><span class="hub-tx"><b>${title}</b><span>${sub || ''}</span></span>
+    ${badge ? `<span class="hub-badge ${badge[0]}">${badge[1]}</span>` : ''}</button>`;
 }
-function hubGroup(title, cards){ cards = cards.filter(Boolean); return cards.length ? `<section class="hub-grp"><h4>${title}</h4><div class="hub-grid">${cards.join('')}</div></section>` : ''; }
+function hubGroup(title, cards){ cards = (cards || []).filter(Boolean); return cards.length ? `<section class="hub-grp"><h4>${title}</h4><div class="hub-grid">${cards.join('')}</div></section>` : ''; }
 function hubSettled(e){ return ['SUBMITTED', 'APPROVED', 'SIGNED'].includes(fmStatus(e)); }
-function hubProg(f){ const us = (tmDist(f) || dtaaIs(f)) ? dtaaUnits() : (tmIs(f) || dqaIs(f)) ? tmUnits(f) : fmSitesFor();
-  return us.filter(x => hubSettled(fmEntry(f.id, x.id))).length + ' / ' + us.length; }
-function workTiles(){
-  const L = LANG === 'fr', u = me(); if(!u) return '';
-  const vis = fmVisible();
-  const stLab = f => { const st = String(f.status || '').toUpperCase(); return st === 'OPEN' ? '' : ' · ' + instStatusLabel(st, L); };
-  const open = (f, part) => `TM_PART='${part || ''}';fmOpen(${esc(JSON.stringify(String(f.id)))})`;
-  const reqCard = () => {
-    if(!reqOn()) return '';
-    const todo = reqTodo(), late = todo.filter(reqLate).length;
-    const sent = isSlot(u) ? reqs().filter(r => r.byUid === u.id && r.status === 'OPEN') : [];
-    if(!isSlot(u) && !reqs().some(r => reqMineTo(r, u))) return '';
-    const sub = [todo.length ? todo.length + (L ? ' à répondre' : ' to answer') : '', sent.length ? sent.length + (L ? ' envoyée(s), ouvertes' : ' sent, open') : ''].filter(Boolean).join(' · ') || (L ? 'Rien en attente' : 'Nothing pending');
-    return hubCard('📨', 'req', L ? 'Demandes' : 'Requests', sub, "go('#/req')", late ? ['r', late + (L ? ' en retard' : ' late')] : todo.length ? ['a', todo.length] : null);
-  };
-  const repCard = () => {
-    const reps = repList(); if(!reps.length) return hubCard('📊', 'rep', L ? 'Rapports de mentorat technique et DQA' : 'Technical mentorship and DQA reports', L ? 'Aucun rapport pour l\'instant' : 'No report yet', "go('#/reps')");
-    const open = reps.reduce((n, x) => n + recOpen(tmForm(x.formId), x), 0);
-    return hubCard('📊', 'rep', L ? 'Rapports de mentorat technique et DQA' : 'Technical mentorship and DQA reports',
-      reps.length + (L ? ' rapport(s) · ' : ' report(s) · ') + open + (L ? ' recommandation(s) à suivre' : ' recommendation(s) to follow up'), "go('#/reps')", open ? ['a', open] : null);
-  };
-  let body = '';
-
-  if(isSlot(u) && !isDistStaff(u)){
-    const cur = pred => vis.filter(pred).sort((a, b) => String(((b.layout || {}).period || {}).key || '').localeCompare(String(((a.layout || {}).period || {}).key || '')))[0];
-    const none = L ? (u.role === 'ADMIN' ? 'Aucun trimestre ouvert — ouvrir dans Instruments et périodes' : 'Aucun trimestre ouvert pour l\'instant') : (u.role === 'ADMIN' ? 'No quarter open — open one in Instruments and periods' : 'No quarter open yet');
-    const noneGo = u.role === 'ADMIN' ? "go('#/admin/inst')" : '';
-    const per = f => { const p = f.layout.period || {}; return esc((p.key || '') + ' · ' + tmMonthsTxt(p.months)) + ' · ' + hubProg(f) + (L ? ' soumis' : ' submitted') + stLab(f); };
-    const tmS = cur(f => tmIs(f) && !tmDist(f)), tmD = cur(f => tmIs(f) && tmDist(f)), dqa = cur(dqaIs);
-    const pend = DB.d.visits.filter(v => v.status === 'SUBMITTED').length;
-    const tmPend = (DB.d.formEntries || []).filter(e => fmStatus(e) === 'SUBMITTED' && (tmIs(tmForm(e.formId)) || dqaIs(tmForm(e.formId)))).length;
-    const usersPend = (DB.d.users || []).filter(x => !isSlot(x) && userStatus(x) === U_PENDING).length;
-    const others = vis.filter(f => !tmIs(f) && !dqaIs(f));
-    const seg = `<div class="hub-seg" role="tablist">
-      <button role="tab" class="${HUB_SPACE !== 'app' ? 'on' : ''}" onclick="hubSpace('work')">🧭 ${L ? 'Travail de routine' : 'Routine work'}</button>
-      <button role="tab" class="${HUB_SPACE === 'app' ? 'on' : ''}" onclick="hubSpace('app')">🛠 ${L ? 'Maintenance de l\'application' : 'App maintenance'}</button></div>`;
-    if(HUB_SPACE !== 'app'){
-      body = seg
-      + hubGroup(L ? 'Mentorat technique — formation sanitaire' : 'Technical mentorship — facility', tmS || dqa ? [
-          tmS ? hubCard('🩺', 'clin', L ? 'Clinique' : 'Clinical', per(tmS), open(tmS, 'clin')) : hubCard('🩺', 'clin', L ? 'Clinique' : 'Clinical', none, noneGo),
-          tmS ? hubCard('💰', 'fin', L ? 'Finance — gestion des fonds' : 'Finance — funds management', per(tmS), open(tmS, 'fin')) : hubCard('💰', 'fin', 'Finance', none, noneGo),
-          dqa ? hubCard('🔎', 'dqa', L ? 'DQA — qualité des données (RDQA)' : 'DQA — data quality (RDQA)', per(dqa), open(dqa)) : hubCard('🔎', 'dqa', 'DQA', none, noneGo)]
-        : [hubCard('🩺', 'clin', L ? 'Clinique · Finance · DQA' : 'Clinical · Finance · DQA', none, noneGo)])
-      + hubGroup(L ? 'Mentorat technique — district' : 'Technical mentorship — district',
-          [tmD ? hubCard('🏛', 'dist', L ? 'Checklist district' : 'District checklist', per(tmD), open(tmD)) : hubCard('🏛', 'dist', L ? 'Checklist district' : 'District checklist', none, noneGo)])
-      + hubGroup(L ? 'Validations et revues' : 'Approvals and reviews', [
-          hubCard('📝', 'sup', L ? 'Mentorat des Cordos / Majors' : 'Cordos / Majors mentorship', pend ? pend + (L ? ' supervision(s) à approuver' : ' supervision(s) to approve') : (L ? 'Supervisions, approbations, retours' : 'Supervisions, approvals, returns'), "go('#/admin/supervisions')", pend ? ['a', pend] : null),
-          tmPend ? hubCard('✓', 'ok', L ? 'Mentorat technique et DQA à approuver' : 'Mentorship and DQA to approve', tmPend + (L ? ' page(s) soumise(s)' : ' page(s) submitted'), tmS || dqa ? open(tmS || dqa) : '', ['a', tmPend]) : '',
-          hubCard('👤', 'usr', L ? 'Comptes à valider' : 'Accounts to approve', usersPend ? usersPend + (L ? ' en attente' : ' waiting') : (L ? 'Inscriptions et accès aux sites' : 'Sign-ups and site access'), "go('#/admin/approvals')", usersPend ? ['a', usersPend] : null),
-          can('siteReqDecide') ? hubCard('📍', 'usr', L ? 'Demandes de sites' : 'Site requests', L ? 'Nouvelles formations sanitaires proposées' : 'New facilities proposed', "go('#/admin/sites')") : '']
-          .concat(others.map(f => hubCard(dtaaIs(f) ? '🗂' : ahdIs(f) ? '🩺' : '📋', 'inst', esc(f.title), (dtaaIs(f) ? (L ? 'Revue des pages des districts · ' : 'Review of district pages · ') : '') + hubProg(f) + (L ? ' soumis' : ' submitted') + stLab(f), open(f)))))
-      + hubGroup(L ? 'Communication et résultats' : 'Communication and results', [reqCard(),
-          hubCard('📈', 'rep', L ? 'Tableau de bord' : 'Dashboard', L ? 'Résultats de votre périmètre' : 'Results in your scope', 'openDashboard()')]);
-    }else{
-      body = seg + hubGroup(L ? 'Comptes' : 'Accounts', [
-          hubCard('👥', 'usr', L ? 'Utilisateurs' : 'Users', L ? 'Comptes, rôles, districts, sites' : 'Accounts, roles, districts, sites', "go('#/admin/users')"),
-          can('slotAssign') ? hubCard('🛡', 'usr', L ? 'Super utilisateurs' : 'Super users', L ? 'Comptes privilégiés, niveau et périmètre' : 'Privileged accounts, level and scope', "go('#/admin/slots')") : ''])
-        + hubGroup(L ? 'Contenu' : 'Content', [
-          u.role === 'ADMIN' ? hubCard('🗓', 'inst', L ? 'Instruments et périodes' : 'Instruments and periods', L ? 'Ouvrir un trimestre, ses mois, les questions, passer en direct' : 'Open a quarter, its months, the questions, go live', "go('#/admin/inst')") : '',
-          can('questionEdit') ? hubCard('❓', 'inst', L ? 'Questions — Cordos / Majors' : 'Questions — Cordos / Majors', L ? 'La grille de supervision' : 'The supervision grid', "go('#/admin/questions')") : '',
-          can('cycleManage') ? hubCard('🔁', 'inst', L ? 'Cycles — Cordos / Majors' : 'Cycles — Cordos / Majors', L ? 'Ouvrir, clôturer, mois couverts' : 'Open, close, months covered', "go('#/admin/cycles')") : ''])
-        + hubGroup(L ? 'Fonctionnement' : 'Operations', [
-          hubCard('⇅', 'ok', L ? 'Envois et blocages' : 'Sync and stuck work', L ? 'Ce qui n\'est pas parti, par téléphone' : 'What has not left, by phone', "go('#/admin/sync')"),
-          hubCard('⚙', 'ok', L ? 'Paramètres' : 'Settings', L ? 'Adresse du serveur, liens' : 'Server address, links', "go('#/admin/cfg')"),
-          hubCard('🧾', 'ok', L ? 'Journal' : 'Audit log', L ? 'Qui a fait quoi, et quand' : 'Who did what, and when', "go('#/admin/audit')")]);
-    }
-  }else if(isDistStaff(u)){
-    const mine = vis.filter(f => dtaaIs(f));
-    body = hubGroup(L ? 'Mon district' : 'My district', mine.map(f => hubCard('🗂', 'inst', esc(f.title), hubProg(f) + (L ? ' soumis' : ' submitted') + stLab(f), open(f))).concat([repCard()]))
-         + hubGroup(L ? 'Communication' : 'Communication', [reqCard()]);
-  }else{
-    const sup = canSupervise();
-    const drafts = myOwnVisits().filter(v => v.status === 'DRAFT').length;
-    body = hubGroup(L ? 'Mentorat des Cordos / Majors' : 'Cordos / Majors mentorship', sup ? [
-          hubCard('＋', 'sup', L ? 'Nouvelle supervision' : 'New supervision', L ? 'Choisir la formation sanitaire et commencer' : 'Pick the facility and start', "go('#/new')"),
-          hubCard('📝', 'sup', L ? 'Mes supervisions' : 'My supervisions', drafts ? drafts + (L ? ' brouillon(s) à terminer' : ' draft(s) to finish') : (L ? 'Brouillons, soumises, rapports' : 'Drafts, submitted, reports'), "go('#/visits')", drafts ? ['a', drafts] : null)] : [])
-      + hubGroup(L ? 'Rapports sur mes sites' : 'Reports on my sites', [repCard()].concat(vis.filter(f => !tmIs(f) && !dqaIs(f) && !dtaaIs(f)).map(f => hubCard(ahdIs(f) ? '🩺' : '📋', 'inst', esc(f.title), hubProg(f) + (L ? ' soumis' : ' submitted') + stLab(f), open(f)))))
-      + hubGroup(L ? 'Communication' : 'Communication', [reqCard()]);
-  }
-  return `<div class="hub">${hubHero()}${body}</div>`;
+function hubLive(f){ const st = String((f || {}).status || '').toUpperCase(); return st !== 'CLOSED' && st !== 'ARCHIVED'; }
+function hubUnits(f){ return (tmDist(f) || dtaaIs(f)) ? dtaaUnits() : (tmIs(f) || dqaIs(f)) ? tmUnits(f) : fmSitesFor(); }
+function hubProg(f){ const us = hubUnits(f); return us.filter(x => hubSettled(fmEntry(f.id, x.id))).length + ' / ' + us.length + (LANG === 'fr' ? ' soumis' : ' submitted'); }
+function hubSt(f){ const st = String(f.status || '').toUpperCase(); return st === 'OPEN' ? '' : ' · ' + instStatusLabel(st, LANG === 'fr'); }
+function hubOpen(f, part){ return `TM_PART='${part || ''}';fmOpen(${esc(JSON.stringify(String(f.id)))})`; }
+function hubPeriods(){
+  /* the quarters still running, newest first: each has its facility checklist, district checklist and DQA */
+  const by = {};
+  fmVisible().filter(f => (tmIs(f) || dqaIs(f)) && hubLive(f)).forEach(f => { const k = ((f.layout || {}).period || {}).key || ''; (by[k] = by[k] || []).push(f); });
+  return Object.keys(by).sort().reverse().map(k => ({key:k, forms:by[k]}));
 }
-
+function hubQuarter(p, L){
+  const S = p.forms.filter(f => tmIs(f) && !tmDist(f))[0], D = p.forms.filter(f => tmIs(f) && tmDist(f))[0], Q = p.forms.filter(dqaIs)[0];
+  const any = S || D || Q, per = any ? (any.layout.period || {}) : {};
+  return hubGroup((L ? 'Mentorat technique · ' : 'Technical mentorship · ') + esc(p.key) + (per.months ? ' (' + esc(tmMonthsTxt(per.months)) + ')' : ''), [
+    S && hubCard('Cl', 'clin', L ? 'Clinique' : 'Clinical', hubProg(S) + hubSt(S), hubOpen(S, 'clin')),
+    S && hubCard('Fi', 'fin', L ? 'Finance' : 'Finance', L ? 'Gestion des fonds de la FOSA' + hubSt(S) : 'Facility funds management' + hubSt(S), hubOpen(S, 'fin')),
+    Q && hubCard('DQ', 'dqa', 'DQA (RDQA)', hubProg(Q) + hubSt(Q), hubOpen(Q)),
+    D && hubCard('Di', 'dist', L ? 'Checklist district' : 'District checklist', hubProg(D) + hubSt(D), hubOpen(D))]);
+}
+/* what is waiting for this person, as cards; [] when nothing is */
+function hubTodo(){
+  const L = LANG === 'fr', u = me(); if(!u) return [];
+  const out = [];
+  if(isSlot(u) && !isDistStaff(u)){
+    const sv = DB.d.visits.filter(v => v.status === 'SUBMITTED' && siteInScope(v.siteId)).length;
+    const pages = (DB.d.formEntries || []).filter(e => fmStatus(e) === 'SUBMITTED' && hubLive(tmForm(e.formId)) && e.uid !== u.id
+      && ((tmIs(tmForm(e.formId)) || dqaIs(tmForm(e.formId))) ? (tmDist(tmForm(e.formId)) || siteInScope(e.siteId)) : dtaaIs(tmForm(e.formId))));
+    const acc = (DB.d.users || []).filter(x => !isSlot(x) && userStatus(x) === U_PENDING).length;
+    if(sv) out.push(hubCard('✓', 'sup', L ? 'Supervisions Cordos / Majors à approuver' : 'Cordos / Majors supervisions to approve', L ? 'Approuver ou renvoyer' : 'Approve or send back', "go('#/admin/supervisions')", ['a', sv]));
+    if(pages.length) out.push(hubCard('✓', 'dqa', L ? 'Pages à approuver' : 'Pages to approve', L ? 'Mentorat technique, DQA, évaluation des districts' : 'Technical mentorship, DQA, district assessment', "go('#/sup')", ['a', pages.length]));
+    if(acc) out.push(hubCard('Ac', 'usr', L ? 'Comptes à valider' : 'Accounts to approve', L ? 'Dans Maintenance' : 'In Maintenance', "go('#/admin/approvals')", ['a', acc]));
+  }else{
+    const recs = repList().reduce((n, e) => n + recOpen(tmForm(e.formId), e), 0);
+    if(recs) out.push(hubCard('!', 'req', L ? 'Recommandations à suivre' : 'Recommendations to follow up', L ? 'Mentorat technique et DQA de vos sites' : 'Technical mentorship and DQA on your sites', "go('#/reps')", ['a', recs]));
+    if(canSupervise()){
+      const dr = myOwnVisits().filter(v => v.status === 'DRAFT').length;
+      if(dr) out.push(hubCard('Br', 'sup', L ? 'Supervisions à terminer' : 'Supervisions to finish', L ? 'Brouillons' : 'Drafts', "go('#/visits')", ['a', dr]));
+    }
+  }
+  if(reqOn()){ const todo = reqTodo(), late = todo.filter(reqLate).length;
+    if(todo.length) out.push(hubCard('Re', 'req', L ? 'Demandes à répondre' : 'Requests to answer', late ? late + (L ? ' en retard' : ' late') : (L ? 'Avant le délai' : 'Before the deadline'), "go('#/req')", [late ? 'r' : 'a', todo.length])); }
+  return out;
+}
+/* the activities this account may enter, grouped — shared by Home and Supervision */
+function hubActivities(full){
+  const L = LANG === 'fr', u = me(); if(!u) return '';
+  const vis = fmVisible().filter(hubLive);
+  if(isSlot(u) && !isDistStaff(u)){
+    const ps = hubPeriods(), none = u.role === 'ADMIN'
+      ? hubCard('＋', 'clin', L ? 'Ouvrir le trimestre' : 'Open the quarter', L ? 'Aucun trimestre de mentorat technique en cours' : 'No technical mentorship quarter running', "go('#/admin/inst')")
+      : hubCard('··', 'clin', L ? 'Mentorat technique' : 'Technical mentorship', L ? 'Aucun trimestre en cours : l\'administrateur l\'ouvre' : 'No quarter running: the administrator opens it', '');
+    const others = vis.filter(f => !tmIs(f) && !dqaIs(f));
+    return (ps.length ? (full ? ps : ps.slice(0, 1)).map(p => hubQuarter(p, L)).join('') : hubGroup(L ? 'Mentorat technique' : 'Technical mentorship', [none]))
+      + hubGroup(L ? 'Autres supervisions' : 'Other supervisions', [
+          hubCard('CM', 'sup', L ? 'Mentorat Cordos / Majors' : 'Cordos / Majors mentorship', L ? 'Revue, approbation et retour des supervisions du cycle' : 'Review, approve and return the cycle\'s supervisions', "go('#/admin/supervisions')")]
+          .concat(others.map(f => hubCard(dtaaIs(f) ? 'DT' : ahdIs(f) ? 'AH' : 'In', 'inst', esc(f.title), (dtaaIs(f) ? (L ? 'Revue des pages des districts · ' : 'Review of district pages · ') : '') + hubProg(f) + hubSt(f), hubOpen(f)))))
+      + (full ? hubGroup(L ? 'Rapports' : 'Reports', [hubCard('Rp', 'rep', L ? 'Rapports et suivi des recommandations' : 'Reports and follow-up of recommendations', L ? 'Mentorat technique et DQA de votre périmètre' : 'Technical mentorship and DQA in your scope', "go('#/reps')")]) : '');
+  }
+  const reps = repList(), repCard = hubCard('Rp', 'rep', L ? 'Mentorat technique et DQA' : 'Technical mentorship and DQA',
+    reps.length ? reps.length + (L ? ' rapport(s) · lecture et suivi' : ' report(s) · read and follow up') : (L ? 'Aucun rapport pour l\'instant' : 'No report yet'), "go('#/reps')");
+  if(isDistStaff(u)) return hubGroup(L ? 'Mon district' : 'My district', vis.filter(dtaaIs).map(f => hubCard('DT', 'inst', esc(f.title), hubProg(f) + hubSt(f), hubOpen(f))))
+    + hubGroup(L ? 'Rapports de mon district' : 'Reports of my district', [repCard]);
+  if(canSupervise()) return hubGroup(L ? 'Ma supervision (Cordos / Majors)' : 'My supervision (Cordos / Majors)', [
+      hubCard('＋', 'sup', L ? 'Nouvelle supervision' : 'New supervision', L ? 'Choisir la formation sanitaire' : 'Pick the facility', "go('#/new')"),
+      hubCard('Mx', 'sup', L ? 'Mes supervisions' : 'My supervisions', L ? 'Brouillons, soumises, rapports' : 'Drafts, submitted, reports', "go('#/visits')")])
+    + hubGroup(L ? 'Rapports de mes sites' : 'Reports on my sites', [repCard].concat(vis.filter(f => !tmIs(f) && !dqaIs(f) && !dtaaIs(f)).map(f => hubCard(ahdIs(f) ? 'AH' : 'In', 'inst', esc(f.title), hubProg(f) + hubSt(f), hubOpen(f)))));
+  return hubGroup(L ? 'Rapports de mon site' : 'Reports of my site', [repCard].concat(vis.filter(f => !tmIs(f) && !dqaIs(f) && !dtaaIs(f)).map(f => hubCard(ahdIs(f) ? 'AH' : 'In', 'inst', esc(f.title), hubProg(f) + hubSt(f), hubOpen(f)))));
+}
+function workTiles(){
+  const L = LANG === 'fr'; if(!me()) return '';
+  const todo = hubTodo();
+  return `<div class="hub">${hubHero()}${hubGroup(L ? 'À faire maintenant' : 'To do now', todo.length ? todo
+    : [hubCard('✓', 'ok', L ? 'Rien en attente' : 'Nothing waiting', L ? 'Tout est à jour' : 'Everything is up to date', '')])}${hubActivities(false)}</div>`;
+}
+function viewSup(){
+  const L = LANG === 'fr';
+  return `<div class="hub"><div class="hub-head"><h2>${L ? 'Supervision' : 'Supervision'}</h2><p>${L ? 'Tout ce qui se remplit ou se revoit : mentorat technique, DQA, mentorat Cordos / Majors, évaluation des districts, rapports.' : 'Everything filled in or reviewed: technical mentorship, DQA, Cordos / Majors mentorship, district assessment, reports.'}</p></div>
+    ${hubGroup(L ? 'En attente' : 'Waiting', hubTodo())}${hubActivities(true)}</div>`;
+}
+function viewMaint(){
+  const L = LANG === 'fr', u = me() || {};
+  const acc = (DB.d.users || []).filter(x => !isSlot(x) && userStatus(x) === U_PENDING).length;
+  const closed = fmForms().filter(f => !hubLive(f)).length;
+  return `<div class="hub"><div class="hub-head"><h2>Maintenance</h2><p>${L ? 'Tout ce qui n\'est pas une supervision : comptes, contenu, fonctionnement, archives.' : 'Everything that is not a supervision: accounts, content, operations, archives.'}</p></div>
+  ${hubGroup(L ? 'Comptes' : 'Accounts', [
+    hubCard('Ac', 'usr', L ? 'Validations des comptes' : 'Account approvals', L ? 'Inscriptions, accès aux sites, changements de rôle' : 'Sign-ups, site access, role changes', "go('#/admin/approvals')", acc ? ['a', acc] : null),
+    hubCard('Ut', 'usr', L ? 'Utilisateurs' : 'Users', L ? 'Comptes, rôles, districts, sites' : 'Accounts, roles, districts, sites', "go('#/admin/users')"),
+    can('siteReqDecide') ? hubCard('Si', 'usr', L ? 'Demandes de sites' : 'Site requests', L ? 'Création ou transfert d\'une formation sanitaire' : 'Creating or moving a facility', "go('#/admin/sites')") : '',
+    can('slotAssign') ? hubCard('Su', 'usr', L ? 'Super utilisateurs' : 'Super users', L ? 'Comptes privilégiés, niveau et périmètre' : 'Privileged accounts, level and scope', "go('#/admin/slots')") : ''])}
+  ${hubGroup(L ? 'Contenu' : 'Content', [
+    u.role === 'ADMIN' ? hubCard('Tr', 'inst', L ? 'Trimestres et instruments' : 'Quarters and instruments', L ? 'Ouvrir un trimestre, ses mois, les questions, passer en direct, clôturer' : 'Open a quarter, its months, the questions, go live, close', "go('#/admin/inst')") : '',
+    can('questionEdit') ? hubCard('Qu', 'inst', L ? 'Questions Cordos / Majors' : 'Cordos / Majors questions', L ? 'La grille de supervision' : 'The supervision grid', "go('#/admin/questions')") : '',
+    can('cycleManage') ? hubCard('Cy', 'inst', L ? 'Cycles Cordos / Majors' : 'Cordos / Majors cycles', L ? 'Ouvrir, clôturer, mois couverts' : 'Open, close, months covered', "go('#/admin/cycles')") : ''])}
+  ${hubGroup(L ? 'Fonctionnement' : 'Operations', [
+    hubCard('⇅', 'ok', L ? 'Envois et blocages' : 'Sync and stuck work', L ? 'Ce qui n\'est pas parti, par téléphone' : 'What has not left, by phone', "go('#/admin/sync')"),
+    hubCard('Pa', 'ok', L ? 'Paramètres' : 'Settings', L ? 'Adresse du serveur, liens' : 'Server address, links', "go('#/admin/cfg')"),
+    hubCard('Jo', 'ok', L ? 'Journal' : 'Audit log', L ? 'Qui a fait quoi, et quand' : 'Who did what, and when', "go('#/admin/audit')")])}
+  ${hubGroup('Archives', [hubCard('Ar', 'arc', L ? 'Instruments clôturés' : 'Closed instruments', closed ? closed + (L ? ' instrument(s) · lecture et export' : ' instrument(s) · read and export') : (L ? 'Aucun pour l\'instant' : 'None yet'), "go('#/archives')")])}</div>`;
+}
+function viewArchives(){
+  const L = LANG === 'fr', fs = fmForms().filter(f => !hubLive(f));
+  return `<div class="hub"><div class="hub-head"><button class="btn sec sm" onclick="go('#/maint')">‹ Maintenance</button><h2>Archives</h2>
+    <p>${L ? 'Les instruments clôturés : plus de saisie, les pages restent lisibles et exportables. Un instrument archivé quitte les téléphones ; ses réponses restent dans la base.' : 'Closed instruments: no more entry, pages stay readable and exportable. An archived instrument leaves the phones; its answers stay in the database.'}</p></div>
+    ${fs.length ? `<div class="hub-grid">${fs.map(f => hubCard('Ar', 'arc', esc(f.title), esc(f.id) + hubSt(f), hubOpen(f))).join('')}</div>`
+      : `<div class="card"><p class="muted" style="margin:0">${L ? 'Aucun instrument clôturé.' : 'No closed instrument.'}</p></div>`}</div>`;
+}
+function fmSelf(e){ return !!e && !!e.uid && e.uid === (me() || {}).id; }
 /* ------------------------------------------------------------------ reports */
 function repMayView(f, sid){
   const u = me(); if(!u || !f || !(tmIs(f) || dqaIs(f))) return false;
   if(tmDist(f)){ const d = dtaaDistOf(sid); return isDistStaff(u) ? (u.districts || []).includes(d) : isSlot(u) && dtaaMyDistricts().includes(d); }
-  if(isDistStaff(u)) return false;
+  if(isDistStaff(u)){ const s = siteById(sid); return !!s && (u.districts || []).includes(s.district); }
   if(isSlot(u)) return siteInScope(sid);
   const s = siteById(sid); if(!s) return false;
   if(mySiteIds().includes(sid)) return true;
@@ -17472,7 +17511,7 @@ function viewAhdDash(formId, onlySite){
    request is open, so a region with a single one never meets it — and when
    both temporary requests are archived it disappears with them. */
 function viewFormChoose(forms){
-  forms = forms.filter(f => !tmIs(f) && !dqaIs(f));
+  forms = forms.filter(f => !tmIs(f) && !dqaIs(f) && hubLive(f));
   if(!forms.length) return viewHome();
   return `<div class="card tight">
       <h3 style="margin:0 0 2px">What are you working on?</h3>
