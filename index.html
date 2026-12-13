@@ -1122,7 +1122,7 @@ tbody tr:hover{background:var(--brand-tint)}
    NACC powered by ICAP Global Health  © 2025-2026
    ===================================================================== */
 const SHEET_ID = '1tmejPIhf6L2mkL7CkZZ_0Sllcz8-So96Qh4v-SewqAo';
-const APP_VERSION = '5.19.1';
+const APP_VERSION = '5.20.0';
 /* The public dashboard. A separate, online-only page: nothing of it is downloaded
    to a phone. Central level can override this per console in Réglages. */
 /* Relative on purpose. dashboard.html sits beside index.html, so this
@@ -1537,7 +1537,7 @@ const SEED_QUESTIONS = [{"n": 1, "code": "Q01", "sec": "Coordination et document
 const I18N = {
  fr:{
   app:'SUPERVISION INTÉGRÉE',region:'RÉGION DE L\'OUEST',
-  home:'Accueil',visits:'Visites',dash:'Tableau de bord',chat:'Messages',admin:'Console Super Utilisateur',
+  home:'Accueil',visits:'Mes supervisions',dash:'Tableau de bord',chat:'Messages',admin:'Console Super Utilisateur',
   login:'Connexion',logout:'Déconnexion',name:'Nom et prénom',role:'Rôle',pin:'Code PIN',
   newVisit:'Nouvelle supervision',district:'District de santé',area:'Aire de santé',facility:'Formation sanitaire',
   select:'Sélectionner…',search:'Rechercher…',next:'Suivant',back:'Retour',save:'Enregistrer',cancel:'Annuler',
@@ -1560,7 +1560,7 @@ const I18N = {
  },
  en:{
   app:'INTEGRATED SUPERVISION',region:'WEST REGION',
-  home:'Home',visits:'Visits',dash:'Dashboard',chat:'Messages',admin:'Super User Console',
+  home:'Home',visits:'My supervisions',dash:'Dashboard',chat:'Messages',admin:'Super User Console',
   login:'Sign in',logout:'Sign out',name:'Full name',role:'Role',pin:'PIN code',
   newVisit:'New supervision',district:'Health district',area:'Health area',facility:'Health facility',
   select:'Select…',search:'Search…',next:'Next',back:'Back',save:'Save',cancel:'Cancel',
@@ -2238,6 +2238,7 @@ const POWERS = {
 function can(cap, u){
   u = u || me();
   if(!u || !isSlot(u)) return false;        // every line above is a console power
+  if(cap === 'slotAssign' && u.role !== 'ADMIN') return false;   // the server: administrator only
   const need = POWERS[cap];
   if(!need) return false;                   // unknown capability: refused, never granted
   return (GRADE_RANK[gradeOf(u)]||0) >= (GRADE_RANK[need]||99);
@@ -3078,7 +3079,7 @@ function render(){
   switch(r[0]){
     case 'home':   html=viewHome(); break;
     case 'report': html=viewReport(r[1]); key='sup'; break;
-    case 'new':    html=viewNewVisit(); break;   // refuses a console account itself
+    case 'new':    html=viewNewVisit(); key='sup'; break;   // refuses a console account itself
     case 'visit':  html=viewVisit(r[1], r[2]||'q', r[3]); key='sup'; break;
     case 'visits': html=viewVisits(); key='sup'; break;
     case 'dash':   html=viewDash(); break;
@@ -14995,7 +14996,7 @@ function admStuck(){
    Leaving the demo returns to the live store exactly as it was; resetting it
    throws the demo store away.
    ===================================================================== */
-function demoEnter(){
+function demoEnter(to){
   const L = LANG === 'fr', u = me();
   if(!u || !isSlot(u)) return toast(L ? 'Réservé aux comptes de la console' : 'Console accounts only', 3000);
   const live = DB.d;
@@ -15015,6 +15016,7 @@ function demoEnter(){
      filling, and a facility instrument is fillable by every role that would use it. */
   demo.forms = demo.forms.filter(f => ['DRAFT', 'OPEN'].indexOf(String(f.status || '').toUpperCase()) >= 0);
   demo.forms.forEach(f => {
+    if(String(f.status || '').toUpperCase() === 'DRAFT') f.dev = true;
     f.status = 'OPEN';
     if((f.layout || {}).kind !== 'dtaa') f.fillers = 'SUPERVISOR,SITE,SUPER';
   });
@@ -15035,7 +15037,7 @@ function demoEnter(){
     localStorage.setItem('ath_demo', '1');
   }catch(e){ return toast(L ? 'Stockage plein : impossible d’ouvrir la démo' : 'Storage full: cannot open the demo', 4000); }
   try{ sessionStorage.setItem('ath_landed', '1'); }catch(e){}
-  location.hash = '#/home'; location.reload();
+  location.hash = to || '#/home'; location.reload();
 }
 function demoExit(){
   try{ localStorage.removeItem('ath_demo'); }catch(e){}
@@ -16448,7 +16450,9 @@ function hubSettled(e){ return ['SUBMITTED', 'APPROVED', 'SIGNED'].includes(fmSt
 function hubLive(f){ const st = String((f || {}).status || '').toUpperCase(); return st !== 'CLOSED' && st !== 'ARCHIVED'; }
 function hubUnits(f){ return (tmDist(f) || dtaaIs(f)) ? dtaaUnits() : (tmIs(f) || dqaIs(f)) ? tmUnits(f) : fmSitesFor(); }
 function hubProg(f){ const us = hubUnits(f); return us.filter(x => hubSettled(fmEntry(f.id, x.id))).length + ' / ' + us.length + (LANG === 'fr' ? ' soumis' : ' submitted'); }
-function hubSt(f){ const st = String(f.status || '').toUpperCase(); return st === 'OPEN' ? '' : ' · ' + instStatusLabel(st, LANG === 'fr'); }
+function hubSt(f){ const st = String(f.status || '').toUpperCase();
+  return f.dev ? (LANG === 'fr' ? ' · en développement (test)' : ' · in development (test)') : st === 'OPEN' ? '' : ' · ' + instStatusLabel(st, LANG === 'fr'); }
+function hubDrafts(){ return DEMO ? [] : fmForms().filter(f => String(f.status || '').toUpperCase() === 'DRAFT'); }
 function hubOpen(f, part){ return `TM_PART='${part || ''}';fmOpen(${esc(JSON.stringify(String(f.id)))})`; }
 function hubPeriods(){
   /* the quarters still running, newest first: each has its facility checklist, district checklist and DQA */
@@ -16496,6 +16500,7 @@ function hubActivities(full){
   if(isSlot(u) && !isDistStaff(u)){
     const ps = hubPeriods(), none = u.role === 'ADMIN'
       ? hubCard('＋', 'clin', L ? 'Ouvrir le trimestre' : 'Open the quarter', L ? 'Aucun trimestre de mentorat technique en cours' : 'No technical mentorship quarter running', "go('#/admin/inst')")
+      : hubDrafts().length ? hubCard('Te', 'clin', L ? 'Mentorat technique' : 'Technical mentorship', L ? 'En développement : à tester (Maintenance ▸ En développement)' : 'In development: to test (Maintenance ▸ In development)', "go('#/maint')")
       : hubCard('··', 'clin', L ? 'Mentorat technique' : 'Technical mentorship', L ? 'Aucun trimestre en cours : l\'administrateur l\'ouvre' : 'No quarter running: the administrator opens it', '');
     const others = vis.filter(f => !tmIs(f) && !dqaIs(f));
     return (ps.length ? (full ? ps : ps.slice(0, 1)).map(p => hubQuarter(p, L)).join('') : hubGroup(L ? 'Mentorat technique' : 'Technical mentorship', [none]))
@@ -16543,6 +16548,10 @@ function viewMaint(){
     hubCard('⇅', 'ok', L ? 'Envois et blocages' : 'Sync and stuck work', L ? 'Ce qui n\'est pas parti, par téléphone' : 'What has not left, by phone', "go('#/admin/sync')"),
     hubCard('Pa', 'ok', L ? 'Paramètres' : 'Settings', L ? 'Adresse du serveur, liens' : 'Server address, links', "go('#/admin/cfg')"),
     hubCard('Jo', 'ok', L ? 'Journal' : 'Audit log', L ? 'Qui a fait quoi, et quand' : 'Who did what, and when', "go('#/admin/audit')")])}
+  ${DEMO ? '' : hubGroup(L ? 'En développement — tester avant la mise en ligne' : 'In development — test before going live', hubDrafts().map(f =>
+      hubCard('Te', 'dqa', esc(f.title || f.id), L ? 'Tester en mode démo : rien n\'est envoyé, rien n\'est vu par le terrain' : 'Test in demo mode: nothing is sent, nobody in the field sees it', `demoEnter('#/fm/${esc(f.id)}')`))
+    .concat([hubCard('Dé', 'ok', L ? 'Mode démo' : 'Demo mode', L ? 'Tout essayer, sous chaque type de compte, sans rien envoyer' : 'Try everything, as each account type, sending nothing', 'demoEnter()'),
+      u.role === 'ADMIN' ? hubCard('▶', 'clin', L ? 'Mettre en ligne' : 'Go live', L ? 'Une fois testé : Trimestres et instruments ▸ Passer en direct' : 'Once tested: Quarters and instruments ▸ Go live', "go('#/admin/inst')") : '']))}
   ${hubGroup('Archives', [hubCard('Ar', 'arc', L ? 'Instruments clôturés' : 'Closed instruments', closed ? closed + (L ? ' instrument(s) · lecture et export' : ' instrument(s) · read and export') : (L ? 'Aucun pour l\'instant' : 'None yet'), "go('#/archives')")])}</div>`;
 }
 function viewArchives(){
@@ -16573,7 +16582,7 @@ function viewReps(){
       <span class="hub-ic">${dqaIs(f) ? '🔎' : tmDist(f) ? '🏛' : '🩺'}</span>
       <span class="hub-tx"><b>${esc(s.facility || s.district)}</b><span>${esc((dqaIs(f) ? 'DQA' : (L ? 'Mentorat technique' : 'Technical mentorship') + (tmDist(f) ? ' — district' : '')) + ' · ' + (p.key || '') + (s.facility ? ' · ' + s.district : ''))}${sc != null ? ' · ' + tmPctTxt(sc) : ''}</span></span>
       ${open ? `<span class="hub-badge a">${open}</span>` : '<span class="hub-badge g">✓</span>'}<span class="hub-go">→</span></button>`; };
-  return `<div class="card"><button class="btn sec sm" onclick="go('#/home')">‹ ${L ? 'Accueil' : 'Home'}</button>
+  return `<div class="card"><button class="btn sec sm" onclick="go((isSlot(me()) && !isDistStaff()) || canSupervise() ? '#/sup' : '#/home')">‹ ${(isSlot(me()) && !isDistStaff()) || canSupervise() ? 'Supervision' : (L ? 'Accueil' : 'Home')}</button>
     <h2 style="margin:8px 0 2px">${L ? 'Rapports de mentorat technique et DQA' : 'Technical mentorship and DQA reports'}</h2>
     <p class="small muted" style="margin:0">${L ? 'Les rapports soumis sur les sites de votre périmètre. Suivez ici leurs recommandations : en cours, résolue.' : 'Submitted reports on the sites in your scope. Follow up their recommendations here: ongoing, resolved.'}</p></div>
     ${reps.length ? `<div class="hub-grid">${reps.sort((a, b) => (b.updated || 0) - (a.updated || 0)).map(row).join('')}</div>` : `<div class="card"><p class="muted" style="margin:0">${L ? 'Aucun rapport soumis pour l\'instant.' : 'No report submitted yet.'}</p></div>`}`;
@@ -16966,8 +16975,9 @@ function viewDtaaList(f){
         : 'The Excel gathers submitted or approved pages, one row per district, with frozen headers.'}</p>
     </div></div>`;
 }
-function dtaaBar(f){
-  return '<div class="instbar"><div class="ico">🏛</div><div style="min-width:0"><b>' + esc(f.title)
+function dtaaBar(f, page){
+  const back = isDistStaff() || page ? '' : '<button class="btn sec sm" style="margin:0 0 8px" onclick="go(\'#/sup\')">‹ Supervision</button>';
+  return back + '<div class="instbar"><div class="ico">🏛</div><div style="min-width:0"><b>' + esc(f.title)
     + '</b><span>' + esc(LANG === 'fr' ? 'Une page par district de santé' : 'One page per health district')
     + '</span></div></div>';
 }
@@ -17163,7 +17173,7 @@ function viewDtaaFill0(formId, sid){
     : '';
 
   return `<div class="inst" data-inst="fm">
-    ${dtaaBar(f)}
+    ${dtaaBar(f, 1)}
     <div class="card tight fmhead">
       <button class="btn sec sm" onclick="${isDistStaff() ? 'goHome()' : `go('#/fm/${dtaaK(formId)}')`}">‹ ${L ? 'Retour' : 'Back'}</button>
       <div class="spread" style="margin-top:8px;align-items:flex-start">
