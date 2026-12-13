@@ -1102,6 +1102,12 @@ tbody tr:hover{background:var(--brand-tint)}
 .dqa-from{border-left:3px solid var(--brand-2,#1B6EC2);background:var(--tint,#EDF4FC)}
 .dqa-parts{display:flex;flex-direction:column;gap:3px}
 .btn.na-on{background:#6b7280;color:#fff;border-color:#6b7280}
+.rep-doc table{width:100%}
+.rep-doc td.rf-n{width:1%;white-space:nowrap;text-align:center}
+.rep-doc th.rf-n{width:1%;text-align:center}
+.rep-doc td.rf-t{overflow-wrap:anywhere}
+.rep-doc .tw td.rf-t{min-width:11em}
+@media print{.rep-doc button,.rep-doc .btn{display:none!important}.rep-doc .tw td.rf-t{min-width:0}}
 </style>
 </head>
 <body>
@@ -1130,7 +1136,7 @@ tbody tr:hover{background:var(--brand-tint)}
    NACC powered by ICAP Global Health  © 2025-2026
    ===================================================================== */
 const SHEET_ID = '1tmejPIhf6L2mkL7CkZZ_0Sllcz8-So96Qh4v-SewqAo';
-const APP_VERSION = '5.23.0';
+const APP_VERSION = '5.24.0';
 /* The public dashboard. A separate, online-only page: nothing of it is downloaded
    to a phone. Central level can override this per console in Réglages. */
 /* Relative on purpose. dashboard.html sits beside index.html, so this
@@ -2984,6 +2990,7 @@ function paint(html, key, r){
   if(app && app.hasAttribute('data-boot')) app.removeAttribute('data-boot');
   app.innerHTML = shell(html, key);
   restorePlace(p);
+  if(document.querySelector('.rep-doc')) try{ repFit(); }catch(e){}
   if(typeof afterRender==='function') afterRender(r, p.same);
   /* AN UNFINISHED ACTIVATION SURVIVES EVERY REPAINT.                   (v5.6.5)
      forcePinChange() used to paint the modal once. Anything that redrew afterwards —
@@ -3056,7 +3063,7 @@ function render(){
     if(r[0]==='chat') return paint(viewChat(r[1]), 'chat', r);
     if(r[0]==='req') return paint((r[1] ? '' : reqInst()) + viewReq(r[1]), 'req', r);
     if(r[0]==='reps') return paint(viewReps(), 'home', r);
-    if(r[0]==='rep') return paint(viewRep(r[1], r[2]), 'home', r);
+    if(r[0]==='rep') return paint(repWrap(viewRep(r[1], r[2])), 'home', r);
     if(r[0]==='fm' && fmVisible().length){
       /* only the district's own instrument, whatever address is typed */
       const fx = fmForms().filter(x => x.id === r[1])[0];
@@ -3073,7 +3080,7 @@ function render(){
     if(r[0]==='chat') return paint(viewChat(r[1]), 'chat', r);
     if(r[0]==='req') return paint((r[1] ? '' : reqInst()) + viewReq(r[1]), 'req', r);
     if(r[0]==='reps') return paint(viewReps(), 'home', r);
-    if(r[0]==='rep') return paint(viewRep(r[1], r[2]), 'home', r);
+    if(r[0]==='rep') return paint(repWrap(viewRep(r[1], r[2])), 'home', r);
     /* A declaration is addressed to a HAT, not to a space. A coordinator who
        carries both and happens to have the facility space open would otherwise
        be bounced back here and would have to work out that they must switch. */
@@ -3086,7 +3093,7 @@ function render(){
   }
   switch(r[0]){
     case 'home':   html=viewHome(); break;
-    case 'report': html=viewReport(r[1]); key='sup'; break;
+    case 'report': html=repWrap(viewReport(r[1])); key='sup'; break;
     case 'new':    html=viewNewVisit(); key='sup'; break;   // refuses a console account itself
     case 'visit':  html=viewVisit(r[1], r[2]||'q', r[3]); key='sup'; break;
     case 'visits': html=viewVisits(); key='sup'; break;
@@ -3097,10 +3104,11 @@ function render(){
     /* declarations — a road of its own; nothing above it is touched */
     case 'tmq': html = viewTmEditor(r[1]); key='maint'; break;
     case 'tmplan': html = viewTmPlan(r[1]); key='maint'; break;
-    case 'dqar': html = viewDqaReport(r[1], r[2]); key='sup'; break;
+    case 'plan': html = (me() || {}).role === 'ADMIN' ? viewPlan(r[1]) : viewHome(); key='maint'; break;
+    case 'dqar': html = repWrap(viewDqaReport(r[1], r[2])); key='sup'; break;
     case 'req':  html = (r[1] ? '' : reqInst()) + viewReq(r[1]); key='req'; break;
     case 'reps': html = viewReps(); key='sup'; break;
-    case 'rep':  html = viewRep(r[1], r[2]); key='sup'; break;
+    case 'rep':  html = repWrap(viewRep(r[1], r[2])); key='sup'; break;
     case 'sup':  html = viewSup(); break;
     case 'maint': html = isSuper() ? viewMaint() : viewHome(); key = isSuper() ? 'maint' : 'home'; break;
     case 'archives': html = isSuper() ? viewArchives() : viewHome(); key = isSuper() ? 'maint' : 'home'; break;
@@ -15562,8 +15570,8 @@ async function xlBook(filename, sheets){
     {name:'xl/_rels/workbook.xml.rels', text:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
       + sheets.map((s, i) => '<Relationship Id="rId' + (i + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>').join('')
       + '<Relationship Id="rId' + (sheets.length + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'},
-    {name:'xl/styles.xml', text:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="10"/><name val="Arial"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Arial"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF0B3C71"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf fontId="0" fillId="0" borderId="0"/><xf fontId="1" fillId="2" borderId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment wrapText="1" vertical="center"/></xf></cellXfs></styleSheet>'}
-  ].concat(sheets.map((s, i) => ({name:'xl/worksheets/sheet' + (i + 1) + '.xml', text:sheet(s.rows)})));
+    {name:'xl/styles.xml', text:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="4"><font><sz val="10"/><name val="Arial"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Arial"/></font><font><b/><sz val="13"/><color rgb="FF0B3C71"/><name val="Arial"/></font><font><b/><sz val="11"/><color rgb="FF0B3C71"/><name val="Arial"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF0B3C71"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE8EEF6"/></patternFill></fill></fills><borders count="2"><border/><border><left style="thin"><color rgb="FFB9C4D2"/></left><right style="thin"><color rgb="FFB9C4D2"/></right><top style="thin"><color rgb="FFB9C4D2"/></top><bottom style="thin"><color rgb="FFB9C4D2"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="7"><xf fontId="0" fillId="0" borderId="0"/><xf fontId="1" fillId="2" borderId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment wrapText="1" vertical="center"/></xf><xf fontId="0" fillId="0" borderId="1" applyBorder="1" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf><xf fontId="2" fillId="0" borderId="0" applyFont="1" applyAlignment="1"><alignment wrapText="1" vertical="center"/></xf><xf fontId="3" fillId="3" borderId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment wrapText="1" vertical="center"/></xf><xf fontId="0" fillId="0" borderId="0" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf><xf fontId="0" fillId="0" borderId="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="top"/></xf></cellXfs></styleSheet>'}
+  ].concat(sheets.map((s, i) => ({name:'xl/worksheets/sheet' + (i + 1) + '.xml', text:s.stack ? xlStack(s.rows) : sheet(s.rows)})));
   const bytes = await zipWrite(files);
   const url = URL.createObjectURL(new Blob([bytes], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
   const a = document.createElement('a'); a.href = url; a.download = filename;
@@ -17142,10 +17150,10 @@ function viewMaint(){
     can('siteReqDecide') ? hubCard('Si', 'usr', L ? 'Demandes de sites' : 'Site requests', L ? 'Création ou transfert d\'une formation sanitaire' : 'Creating or moving a facility', "go('#/admin/sites')") : '',
     can('slotAssign') ? hubCard('Su', 'usr', L ? 'Super utilisateurs' : 'Super users', L ? 'Comptes privilégiés, niveau et périmètre' : 'Privileged accounts, level and scope', "go('#/admin/slots')") : ''])}
   ${hubGroup(L ? 'Contenu' : 'Content', [
-    u.role === 'ADMIN' ? hubCard('Tr', 'clin', L ? 'Trimestres — mentorat technique et DQA' : 'Quarters — technical mentorship and DQA', L ? 'Ouvrir un trimestre, ses mois, les questions, tester, passer en direct, clôturer, archiver' : 'Open a quarter, its months, the questions, test, go live, close, archive', "go('#/admin/tm')") : '',
+    u.role === 'ADMIN' ? hubCard('Pl', 'clin', L ? 'Planification' : 'Planning', L ? 'Périodes et cycles, formations sanitaires du trimestre et à quoi elles s\'appliquent, questions, registre des formations sanitaires' : 'Periods and cycles, the quarter\'s facilities and what they apply to, questions, facility register', "go('#/plan')") : '',
     u.role === 'ADMIN' ? hubCard('In', 'inst', L ? 'Demandes ponctuelles' : 'One-time requests', L ? 'Instruments remplis une fois : statut, clôture, archive' : 'Instruments filled once: status, close, archive', "go('#/admin/inst')") : '',
-    can('questionEdit') ? hubCard('Qu', 'inst', L ? 'Questions Cordos / Majors' : 'Cordos / Majors questions', L ? 'La grille de supervision' : 'The supervision grid', "go('#/admin/questions')") : '',
-    can('cycleManage') ? hubCard('Cy', 'inst', L ? 'Cycles Cordos / Majors' : 'Cordos / Majors cycles', L ? 'Ouvrir, clôturer, mois couverts' : 'Open, close, months covered', "go('#/admin/cycles')") : ''])}
+    can('questionEdit') && u.role !== 'ADMIN' ? hubCard('Qu', 'inst', L ? 'Questions Cordos / Majors' : 'Cordos / Majors questions', L ? 'La grille de supervision' : 'The supervision grid', "go('#/admin/questions')") : '',
+    can('cycleManage') && u.role !== 'ADMIN' ? hubCard('Cy', 'inst', L ? 'Cycles Cordos / Majors' : 'Cordos / Majors cycles', L ? 'Ouvrir, clôturer, mois couverts' : 'Open, close, months covered', "go('#/admin/cycles')") : ''])}
   ${hubGroup(L ? 'Fonctionnement' : 'Operations', [
     hubCard('⇅', 'ok', L ? 'Envois et blocages' : 'Sync and stuck work', L ? 'Ce qui n\'est pas parti, par téléphone' : 'What has not left, by phone', "go('#/admin/sync')"),
     hubCard('Pa', 'ok', L ? 'Paramètres' : 'Settings', L ? 'Adresse du serveur, liens' : 'Server address, links', "go('#/admin/cfg')"),
@@ -17153,6 +17161,250 @@ function viewMaint(){
     DEMO ? '' : hubCard('Dé', 'ok', L ? 'Mode démo' : 'Demo mode', L ? 'Tout essayer, sous chaque type de compte, sans rien envoyer' : 'Try everything, as each account type, sending nothing', 'demoEnter()')])}
   ${hubGroup('Archives', [hubCard('Ar', 'arc', L ? 'Instruments clôturés' : 'Closed instruments', closed ? closed + (L ? ' instrument(s) · lecture et export' : ' instrument(s) · read and export') : (L ? 'Aucun pour l\'instant' : 'None yet'), "go('#/archives')")])}</div>`;
 }
+
+/* =====================================================================
+   PLANNING — ONE PLACE FOR THE ADMINISTRATOR                     (v5.24.0)
+
+   Periods (quarters of technical mentorship and DQA, Cordos / Majors cycles),
+   the facilities chosen for a period and the instruments that choice applies
+   to, the questions of every instrument, and the facility register itself.
+   The older screens stay where they were; this page gathers them.
+   ===================================================================== */
+let PLN = null;   /* {key, sites:[], to:{S, Q, cyc:{id:true}}, dirty} */
+function plnKeys(){
+  return [...new Set(fmForms().filter(f => (tmIs(f) || dqaIs(f)) && String(f.status || '').toUpperCase() !== 'ARCHIVED')
+    .map(f => ((f.layout || {}).period || {}).key).filter(Boolean))].sort().reverse();
+}
+function plnForms(key){
+  const all = fmForms().filter(f => ((f.layout || {}).period || {}).key === key);
+  return {S:all.filter(f => tmIs(f) && !tmDist(f))[0] || null, D:all.filter(f => tmIs(f) && tmDist(f))[0] || null, Q:all.filter(dqaIs)[0] || null};
+}
+function plnMonths(key){ const f = plnForms(key); const x = f.S || f.Q || f.D; return (((x || {}).layout || {}).period || {}).months || []; }
+function plnCycles(key){
+  const ms = plnMonths(key);
+  return (DB.d.cycles || []).filter(c => c.status === 'OPEN' || (c.months || []).some(m => ms.includes(m.y + '-' + String(m.m + 1).padStart(2, '0'))));
+}
+function plnActive(){ return (DB.d.sites || []).filter(s => String(s.status || '').toUpperCase() !== 'CLOSED' && String(s.status || '').toUpperCase() !== 'INACTIVE'); }
+function plnStart(key){
+  const f = plnForms(key), cur = (f.S && tmPlan(f.S)) || (f.Q && tmPlan(f.Q)) || plnActive().map(s => s.id);
+  PLN = {key, sites:cur.slice(), to:{S:!!f.S, Q:!!f.Q, cyc:{}}, dirty:false};
+}
+function viewPlan(tab){
+  const L = LANG === 'fr';
+  if((me() || {}).role !== 'ADMIN') return '<div class="banner b-err">' + (L ? 'Réservé à l\'administrateur.' : 'Administrator only.') + '</div>';
+  tab = ['plan', 'per', 'q', 'fac'].includes(tab) ? tab : 'plan';
+  const tabs = [['plan', L ? '1. Formations du trimestre' : '1. Quarter facilities'], ['per', L ? '2. Périodes et cycles' : '2. Periods and cycles'],
+                ['q', L ? '3. Questions' : '3. Questions'], ['fac', L ? '4. Registre des formations' : '4. Facility register']];
+  const body = tab === 'per' ? `<div class="card"><h3 style="margin:0 0 4px">${L ? 'Trimestres — mentorat technique et DQA' : 'Quarters — technical mentorship and DQA'}</h3></div>${admTm()}
+      <div class="card"><h3 style="margin:0 0 4px">${L ? 'Cycles — mentorat Cordos / Majors' : 'Cycles — Cordos / Majors mentorship'}</h3></div>${admCycles()}`
+    : tab === 'q' ? plnQuestions(L) : tab === 'fac' ? plnRegister(L) : plnSelect(L);
+  return `<div class="card"><button class="btn sec sm" onclick="go('#/maint')">‹ Maintenance</button>
+    <h2 style="margin:8px 0 2px">${L ? 'Planification' : 'Planning'}</h2>
+    <p class="small muted" style="margin:0">${L ? 'Tout ce qui prépare le travail de terrain, au même endroit : les périodes, les formations sanitaires à visiter et les instruments auxquels elles s\'appliquent, les questions, et le registre des formations sanitaires.' : 'Everything that prepares field work, in one place: periods, the facilities to visit and the instruments they apply to, questions, and the facility register.'}</p>
+    <div class="row" style="gap:6px;margin-top:10px">${tabs.map(([k, t]) => `<button class="btn sm ${k === tab ? '' : 'sec'}" onclick="go('#/plan/${k}')">${t}</button>`).join('')}</div></div>${body}`;
+}
+/* ------------------------------------------------------------------ 1. the facilities of a period, and what they apply to */
+function plnSelect(L){
+  const K = tmJ, keys = plnKeys();
+  if(!keys.length) return `<div class="card"><p class="small" style="margin:0">${L ? 'Aucun trimestre ouvert. Ouvrez-en un dans « 2. Périodes et cycles ».' : 'No quarter opened yet. Open one in "2. Periods and cycles".'}</p></div>`;
+  if(!PLN || !keys.includes(PLN.key)) plnStart(keys[0]);
+  const f = plnForms(PLN.key), cyc = plnCycles(PLN.key), on = new Set(PLN.sites), all = plnActive().sort((a, b) => (a.district + a.facility).localeCompare(b.district + b.facility));
+  const ds = [...new Set(all.map(s => s.district))].sort(), nd = new Set(all.filter(s => on.has(s.id)).map(s => s.district)).size;
+  const cnt = x => { const p = x ? tmPlan(x) : null; return p ? p.length : all.length; };
+  const tick = (k, lab, sub, ok) => `<label class="tm-it" style="display:flex;gap:8px;align-items:flex-start;margin:4px 0;${ok ? '' : 'opacity:.55'}"><input type="checkbox" ${ok ? '' : 'disabled'} ${k() ? 'checked' : ''} onchange="${ok}">
+      <span><b class="small">${lab}</b><span class="xs muted" style="display:block">${sub}</span></span></label>`;
+  const prevKey = keys.filter(k => k < PLN.key)[0];
+  return `<div class="card"><h3 style="margin:0 0 6px">${L ? 'Étape 1 — la période' : 'Step 1 — the period'}</h3>
+      <select onchange="plnStart(this.value);render()">${keys.map(k => `<option ${k === PLN.key ? 'selected' : ''}>${esc(k)}</option>`).join('')}</select>
+      <span class="xs muted"> ${esc(tmMonthsTxt ? tmMonthsTxt(plnMonths(PLN.key)) : plnMonths(PLN.key).join(', '))}</span></div>
+    <div class="card"><h3 style="margin:0 0 4px">${L ? 'Étape 2 — les formations sanitaires à visiter' : 'Step 2 — the facilities to visit'} · ${PLN.sites.length} · ${nd} district(s)</h3>
+      <div class="row" style="gap:6px;margin:6px 0"><button class="btn sec sm" onclick="plnAll('',true)">${L ? 'Toutes' : 'All'}</button><button class="btn sec sm" onclick="plnAll('',false)">${L ? 'Aucune' : 'None'}</button>
+        ${prevKey ? `<button class="btn sec sm" onclick="plnCopy(${K(prevKey)})">${L ? 'Copier' : 'Copy'} ${esc(prevKey)}</button>` : ''}</div>
+      ${ds.map(dn => { const us = all.filter(s => s.district === dn), n = us.filter(s => on.has(s.id)).length;
+        return `<details class="tm-it" ${n && n < us.length ? 'open' : ''}><summary><b>${esc(dn)}</b> <span class="chip ${n ? 'g' : ''}">${n} / ${us.length}</span>
+          <button class="btn sec sm" onclick="event.preventDefault();plnAll(${K(dn)},true)">${L ? 'Tout' : 'All'}</button> <button class="btn sec sm" onclick="event.preventDefault();plnAll(${K(dn)},false)">${L ? 'Aucun' : 'None'}</button></summary>
+          ${us.map(s => `<label class="small" style="display:flex;gap:6px;align-items:center;margin:3px 0"><input type="checkbox" ${on.has(s.id) ? 'checked' : ''} onchange="plnTick(${K(s.id)},this.checked)"> ${esc(s.facility)}</label>`).join('')}</details>`; }).join('')}</div>
+    <div class="card"><h3 style="margin:0 0 6px">${L ? 'Étape 3 — à quoi s\'applique cette liste' : 'Step 3 — what this list applies to'}</h3>
+      ${tick(() => PLN.to.S, L ? 'Mentorat technique — FOSA (clinique et finance)' : 'Technical mentorship — facility (clinical and finance)',
+          f.S ? esc(f.S.id) + ' · ' + (L ? 'liste actuelle : ' : 'current list: ') + cnt(f.S) + (f.D ? (L ? ' · la checklist district suit : ses districts sont ceux des formations choisies' : ' · the district checklist follows: its districts are those of the facilities chosen') : '') : (L ? 'pas ouvert pour cette période' : 'not opened for this period'),
+          f.S ? 'PLN.to.S=this.checked;PLN.dirty=true;render()' : '')}
+      ${tick(() => PLN.to.Q, 'DQA (RDQA)', f.Q ? esc(f.Q.id) + ' · ' + (L ? 'liste actuelle : ' : 'current list: ') + cnt(f.Q) + (f.Q.layout.ownSites || !f.S ? '' : (L ? ' (même liste que le mentorat)' : ' (same list as the mentorship)')) : (L ? 'pas ouverte pour cette période' : 'not opened for this period'),
+          f.Q ? 'PLN.to.Q=this.checked;PLN.dirty=true;render()' : '')}
+      ${cyc.map(c => tick(() => !!PLN.to.cyc[c.id], (L ? 'Mentorat Cordos / Majors — ' : 'Cordos / Majors mentorship — ') + esc(c.name),
+          esc(c.status) + ' · ' + (L ? 'liste actuelle : ' : 'current list: ') + (cyclePlanned(c) ? c.planned.length : (L ? 'registre entier' : 'whole register')),
+          `PLN.to.cyc[${K(c.id)}]=this.checked;PLN.dirty=true;render()`)).join('')}
+      <div class="row" style="gap:6px;margin-top:10px"><button class="btn" ${PLN.to.S || PLN.to.Q || Object.values(PLN.to.cyc).some(Boolean) ? '' : 'disabled'} onclick="plnApply()">${L ? 'Appliquer et publier' : 'Apply and publish'}</button>
+        ${f.Q ? `<button class="btn sec" onclick="go('#/tmplan/${dtaaK(f.Q.id)}')">${L ? 'Indicateurs de la DQA' : 'DQA indicators'}</button>` : ''}</div>
+      <p class="xs muted" style="margin:8px 0 0">${L ? 'Une formation qui a déjà une page commencée reste visible même si elle sort de la liste : rien de ce qui a été saisi n\'est perdu.' : 'A facility with a page already started stays visible even if it leaves the list: nothing entered is lost.'}</p></div>`;
+}
+function plnTick(sid, on){ const s = new Set(PLN.sites); if(on) s.add(sid); else s.delete(sid); PLN.sites = [...s]; PLN.dirty = true; render(); }
+function plnAll(dn, on){ const s = new Set(PLN.sites); plnActive().filter(x => !dn || x.district === dn).forEach(x => { if(on) s.add(x.id); else s.delete(x.id); }); PLN.sites = [...s]; PLN.dirty = true; render(); }
+function plnCopy(key){ const f = plnForms(key), p = (f.S && tmPlan(f.S)) || (f.Q && tmPlan(f.Q)); if(p){ PLN.sites = p.slice(); PLN.dirty = true; } render(); }
+function plnLayout(f, patch, drop){
+  const lay = Object.assign({}, f.layout, patch, {version:(Number(f.layout.version) || 1) + 1});
+  (drop || []).forEach(k => delete lay[k]);
+  f.layout = lay; f.version = (Number(f.version) || 1) + 1; tmPublish(f);
+}
+function plnApply(){
+  const L = LANG === 'fr', f = plnForms(PLN.key), sel = PLN.sites.slice(), done = [];
+  if(!sel.length) return toast(L ? 'Choisissez au moins une formation sanitaire' : 'Choose at least one facility', 3000);
+  const qBefore = f.Q ? (tmPlan(f.Q) || plnActive().map(s => s.id)).slice() : null, qShared = f.Q && !f.Q.layout.ownSites && !!f.S;
+  if(PLN.to.S && f.S){ plnLayout(f.S, {sites:sel}); done.push(f.S.id); }
+  if(f.Q){
+    if(PLN.to.Q){ if(PLN.to.S && f.S) plnLayout(f.Q, {}, ['ownSites', 'sites']); else plnLayout(f.Q, {ownSites:true, sites:sel}); done.push(f.Q.id); }
+    else if(PLN.to.S && qShared) plnLayout(f.Q, {ownSites:true, sites:qBefore});   /* the DQA keeps the list it had */
+  }
+  Object.keys(PLN.to.cyc).filter(id => PLN.to.cyc[id]).forEach(id => { const c = (DB.d.cycles || []).find(x => x.id === id); if(!c) return;
+    if(!can('cyclePlan')) return; c.planned = sel.slice(); queue('cycle', c); done.push(c.name); });
+  DB.save(); audit('PLAN', 'period', PLN.key + ' · ' + sel.length + ' · ' + done.join(', '));
+  PLN.dirty = false; toast('✓ ' + (L ? 'Appliqué à ' : 'Applied to ') + done.join(', '), 3500); render();
+}
+/* ------------------------------------------------------------------ 3. questions of every instrument */
+function plnQuestions(L){
+  const fs = fmForms().filter(f => (tmIs(f) || dqaIs(f)) && String(f.status || '').toUpperCase() !== 'ARCHIVED')
+    .sort((a, b) => String(((b.layout || {}).period || {}).key || '').localeCompare(String(((a.layout || {}).period || {}).key || '')));
+  const card = (t, sub, on) => `<div class="item"><div><b class="small">${t}</b><div class="xs muted">${sub}</div></div><button class="btn sec sm" onclick="${on}">✎ ${L ? 'Questions' : 'Questions'}</button></div>`;
+  return `<div class="card"><h3 style="margin:0 0 6px">${L ? 'Les questions de chaque instrument' : 'The questions of each instrument'}</h3>
+    <p class="xs muted" style="margin:0 0 8px">${L ? 'Un instrument « en développement » se modifie librement. Un instrument ouvert garde ses réponses : une question retirée reste dans les pages déjà remplies.' : 'An instrument "in development" can be changed freely. An open instrument keeps its answers: a removed question stays in pages already filled.'}</p>
+    <div class="list">
+      ${can('questionEdit') ? card(L ? 'Mentorat Cordos / Majors — grille de supervision' : 'Cordos / Majors mentorship — supervision grid', L ? 'Commune à tous les cycles' : 'Shared by every cycle', "go('#/admin/questions')") : ''}
+      ${fs.map(f => card(esc(f.title), esc(f.id) + ' · ' + esc(instStatusLabel(String(f.status || '').toUpperCase(), L)) + (dqaIs(f) ? ' · ' + dqaInds(f).length + (L ? ' indicateurs' : ' indicators') : ''), `go('#/tmq/${dtaaK(f.id)}')`)).join('')}
+      <div class="item"><div><b class="small">${L ? 'Demandes ponctuelles' : 'One-time requests'}</b><div class="xs muted">${L ? 'Instruments remplis une fois' : 'Instruments filled once'}</div></div><button class="btn sec sm" onclick="go('#/admin/inst')">${L ? 'Ouvrir' : 'Open'}</button></div>
+    </div></div>`;
+}
+/* ------------------------------------------------------------------ 4. the facility register */
+let PLN_Q = '', PLN_D = '';
+function plnRegister(L){
+  const K = tmJ, all = (DB.d.sites || []).slice().sort((a, b) => (a.district + a.facility).localeCompare(b.district + b.facility));
+  const ds = [...new Set(all.map(s => s.district).filter(Boolean))].sort(), q = PLN_Q.toLowerCase();
+  const rows = all.filter(s => (!PLN_D || s.district === PLN_D) && (!q || (s.district + ' ' + (s.area || '') + ' ' + s.facility).toLowerCase().includes(q)));
+  const pend = (DB.d.siteReq || []).filter(r => r.status === 'SUBMITTED').length;
+  const st = s => { const x = String(s.status || 'ACTIVE').toUpperCase(); return x === 'CLOSED' || x === 'INACTIVE' ? `<span class="chip r">${L ? 'Fermée' : 'Closed'}</span>` : x === 'PROVISIONAL' ? `<span class="chip a">${L ? 'Provisoire' : 'Provisional'}</span>` : `<span class="chip g">${L ? 'Active' : 'Active'}</span>`; };
+  return `<div class="card"><h3 style="margin:0 0 6px">${L ? 'Ajouter une formation sanitaire' : 'Add a facility'}</h3>
+      <div class="g3"><label class="f"><span>District *</span><input id="pl-d" type="text" list="pl-dl" placeholder="${L ? 'Choisir ou taper' : 'Choose or type'}"><datalist id="pl-dl">${ds.map(d => `<option value="${esc(d)}">`).join('')}</datalist></label>
+        <label class="f"><span>${L ? 'Aire de santé' : 'Health area'} *</span><input id="pl-a" type="text"></label>
+        <label class="f"><span>${L ? 'Nom de la formation sanitaire' : 'Facility name'} *</span><input id="pl-f" type="text"></label></div>
+      <button class="btn" onclick="plnSiteAdd()">＋ ${L ? 'Ajouter au registre' : 'Add to the register'}</button>
+      ${pend ? ` <button class="btn sec" onclick="go('#/admin/sites')">${L ? 'Demandes de sites en attente' : 'Pending site requests'} (${pend})</button>` : ''}
+      <p class="xs muted" style="margin:8px 0 0">${L ? 'Le registre est publié sur le serveur à la prochaine connexion ; les téléphones le reçoivent à leur synchronisation.' : 'The register is published to the server at the next connection; phones receive it when they sync.'}</p></div>
+    <div class="card"><h3 style="margin:0 0 6px">${L ? 'Registre' : 'Register'} · ${all.length}</h3>
+      <div class="row" style="gap:6px;margin-bottom:8px"><input type="text" placeholder="${L ? 'Rechercher' : 'Search'}" value="${esc(PLN_Q)}" oninput="PLN_Q=this.value" onchange="render()" style="max-width:14em">
+        <select onchange="PLN_D=this.value;render()"><option value="">${L ? 'Tous les districts' : 'Every district'}</option>${ds.map(d => `<option ${d === PLN_D ? 'selected' : ''}>${esc(d)}</option>`).join('')}</select></div>
+      <div class="tw"><table class="small"><thead><tr><th>District</th><th>${L ? 'Aire de santé' : 'Health area'}</th><th>${L ? 'Formation sanitaire' : 'Facility'}</th><th>${L ? 'Statut' : 'Status'}</th><th></th></tr></thead><tbody>
+        ${rows.map(s => { const closed = ['CLOSED', 'INACTIVE'].includes(String(s.status || '').toUpperCase());
+          return `<tr><td>${esc(s.district)}</td><td>${esc(s.area || '')}</td><td>${esc(s.facility)}</td><td>${st(s)}</td>
+            <td style="white-space:nowrap"><button class="btn sec sm" onclick="plnSiteEdit(${K(s.id)})">✎</button>
+              <button class="btn sec sm" onclick="plnSiteStatus(${K(s.id)},${closed ? "'ACTIVE'" : "'CLOSED'"})">${closed ? (L ? 'Rouvrir' : 'Reopen') : (L ? 'Fermer' : 'Close')}</button></td></tr>`; }).join('')}</tbody></table></div></div>`;
+}
+function plnSiteSaved(msg){ DB.save(); try{ publishSites(true); }catch(e){} audit('SITE_REGISTER', 'site', msg); render(); }
+function plnSiteAdd(){
+  const L = LANG === 'fr', v = id => String((document.getElementById(id) || {}).value || '').trim().replace(/\s+/g, ' ');
+  const d = v('pl-d'), a = v('pl-a'), n = v('pl-f');
+  if(!d || !a || !n) return toast(L ? 'District, aire de santé et nom sont obligatoires' : 'District, health area and name are required', 3000);
+  if((DB.d.sites || []).some(s => s.district.toLowerCase() === d.toLowerCase() && String(s.facility).toLowerCase() === n.toLowerCase()))
+    return toast(L ? 'Cette formation sanitaire existe déjà dans ce district' : 'This facility already exists in this district', 3500);
+  const dd = (DB.d.sites || []).map(s => s.district).find(x => x.toLowerCase() === d.toLowerCase()) || d;
+  DB.d.sites.push({id:DB.id('S'), district:dd, area:a, facility:n, status:'ACTIVE', version:1, region:REGION_DEFAULT});
+  toast('✓ ' + n + (L ? ' ajoutée' : ' added'), 2500); plnSiteSaved('+ ' + dd + ' / ' + n);
+}
+function plnSiteEdit(id){
+  const L = LANG === 'fr', s = siteById(id); if(!s) return;
+  modal(L ? 'Modifier la formation sanitaire' : 'Edit the facility', `<label class="f"><span>District</span><input id="pe-d" type="text" value="${esc(s.district)}"></label>
+    <label class="f"><span>${L ? 'Aire de santé' : 'Health area'}</span><input id="pe-a" type="text" value="${esc(s.area || '')}"></label>
+    <label class="f"><span>${L ? 'Nom' : 'Name'}</span><input id="pe-f" type="text" value="${esc(s.facility)}"></label>
+    <p class="xs muted">${L ? 'Les supervisions déjà faites gardent le lien avec cette formation (même identifiant).' : 'Supervisions already done keep their link to this facility (same id).'}</p>`,
+    `<button class="btn sec" onclick="closeModal()">${L ? 'Annuler' : 'Cancel'}</button><button class="btn" onclick="plnSiteEditSave(${tmJ(id)})">${L ? 'Enregistrer' : 'Save'}</button>`);
+}
+function plnSiteEditSave(id){
+  const L = LANG === 'fr', s = siteById(id), v = k => String(($('#' + k) || {}).value || '').trim().replace(/\s+/g, ' ');
+  if(!s) return closeModal();
+  const d = v('pe-d'), a = v('pe-a'), n = v('pe-f');
+  if(!d || !n) return toast(L ? 'District et nom sont obligatoires' : 'District and name are required', 3000);
+  Object.assign(s, {district:d, area:a, facility:n, version:(Number(s.version) || 1) + 1});
+  closeModal(); plnSiteSaved('✎ ' + id + ' ' + d + ' / ' + n);
+}
+function plnSiteStatus(id, st){
+  const L = LANG === 'fr', s = siteById(id); if(!s) return;
+  if(st === 'CLOSED' && !confirmBox(L ? 'Fermer ' + s.facility + ' ? Elle ne sera plus proposée pour les nouvelles visites ; ses supervisions restent.' : 'Close ' + s.facility + '? It will no longer be offered for new visits; its supervisions stay.')) return;
+  s.status = st; s.version = (Number(s.version) || 1) + 1; plnSiteSaved(st + ' ' + id + ' ' + s.facility);
+}
+
+/* ------------------------------------------------------------------ reports: room for words, not for figures */
+function repFit(){
+  document.querySelectorAll('.rep-doc table').forEach(t => {
+    const rows = [...t.rows]; if(!rows.length) return;
+    const n = Math.max(...rows.map(r => r.cells.length));
+    for(let c = 0; c < n; c++){
+      const cells = rows.map(r => r.cells.length === n ? r.cells[c] : null).filter(Boolean);
+      const txt = cells.filter(x => x.tagName === 'TD').map(x => x.innerText.trim());
+      const short = txt.length && txt.every(x => x.length <= 14);
+      cells.forEach(x => { x.classList.remove('rf-n', 'rf-t'); x.classList.add(short ? 'rf-n' : 'rf-t'); });
+    }
+  });
+}
+function repName(){
+  const r = route(), v = r[0] === 'report' ? (DB.d.visits || []).find(x => x.id === r[1]) || {} : null, f = v ? null : tmForm(r[1]);
+  const s = v ? 'Supervision_' + ((siteById(v.siteId) || {}).facility || '') : (f ? f.id : 'Rapport') + '_' + ((siteById(r[2]) || {}).facility || (f && tmDist(f) ? dtaaDistOf(r[2]) : '') || '');
+  return s.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, '_').slice(0, 80) + '_' + todayISO();
+}
+function repTools(){
+  const L = LANG === 'fr';
+  return `<div class="card noprint"><div class="row" style="gap:6px">
+    <button class="btn sm" onclick="repPdf()">⬇ PDF</button>
+    <button class="btn sec sm" onclick="repXlsx()">⬇ Excel</button>
+    <button class="btn sec sm" onclick="printReport()">🖨 ${L ? 'Imprimer' : 'Print'}</button></div>
+    <p class="xs muted" style="margin:6px 0 0">${L ? 'PDF : dans la fenêtre qui s\'ouvre, choisissez « Enregistrer au format PDF » (le nom du fichier est déjà prêt). Excel : le rapport tel qu\'il apparaît, section par section.' : 'PDF: in the window that opens, choose "Save as PDF" (the file name is ready). Excel: the report as it appears, section by section.'}</p></div>`;
+}
+function repPdf(){
+  const old = document.title; document.title = repName();
+  const back = () => { document.title = old; window.removeEventListener('afterprint', back); };
+  window.addEventListener('afterprint', back); setTimeout(back, 60000);
+  printReport();
+}
+/* the report on screen, as one sheet: each heading a title row, each table under it, text kept whole */
+async function repXlsx(){
+  const L = LANG === 'fr', root = document.querySelector('.rep-doc'); if(!root) return;
+  const rows = [], clean = x => String(x || '').replace(/\s+/g, ' ').trim();
+  /* what the reader sees: a list shows its chosen option, buttons are not part of a report */
+  const tx = el => { const k = el.cloneNode(true), o = [...el.querySelectorAll('select')];
+    [...k.querySelectorAll('select')].forEach((x, i) => { const sp = document.createElement('span'); sp.textContent = o[i] && o[i].selectedOptions[0] ? o[i].selectedOptions[0].text : ''; x.replaceWith(sp); });
+    k.querySelectorAll('button,.noprint').forEach(x => x.remove()); return clean(k.innerText || k.textContent); };
+  const val = x => /^-?\d+(\.\d+)?$/.test(x) ? Number(x) : x;
+  root.querySelectorAll('h2,h3,h4,p,table,.tm-it').forEach(el => {
+    if(el.closest('.noprint') || (el.tagName !== 'TABLE' && el.closest('table')) || (el.tagName !== 'DIV' && el.closest('.tm-it'))) return;
+    if(el.tagName === 'TABLE'){
+      [...el.rows].forEach(r => { const cs = [...r.cells].map(c => val(clean(c.innerText)));
+        if(cs.some(x => x !== '')) rows.push({c:cs, s:r.parentElement.tagName === 'THEAD' ? 1 : 0}); });
+      rows.push({c:[''], s:0});
+    }else{ const t = el.tagName === 'DIV' ? tx(el) : clean(el.innerText); if(t) rows.push({c:[t], s:el.tagName === 'H2' ? 3 : /^(P|DIV)$/.test(el.tagName) ? 0 : 4, wide:/^(P|DIV)$/.test(el.tagName)}); }
+  });
+  await xlBook(repName() + '.xlsx', [{name:L ? 'Rapport' : 'Report', rows, stack:true}]);
+  toast('✓ Excel', 2000);
+}
+/* one sheet holding a whole report: titles and paragraphs merged across the width, tables bordered,
+   text wrapped at the top of its cell, short figures centred in narrow columns */
+function xlStack(rows){
+  const col = n => { let s = ''; for(; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + (n - 1) % 26) + s; return s; };
+  const tab = rows.filter(r => !r.wide && r.s !== 3 && r.s !== 4), n = Math.max(1, ...tab.map(r => r.c.length));
+  const w = []; for(let j = 0; j < n; j++){ const lens = tab.map(r => String(r.c[j] == null ? '' : r.c[j]).length); w.push(Math.min(60, Math.max(9, Math.max(0, ...lens) + 2))); }
+  const W = w.reduce((a, b) => a + b, 0), merges = [];
+  const body = rows.map((r, i) => {
+    const R = i + 1, solo = r.wide || r.s === 3 || r.s === 4;
+    if(solo){ const t = String(r.c[0] == null ? '' : r.c[0]); if(n > 1) merges.push('A' + R + ':' + col(n) + R);
+      const ht = Math.max(16, Math.ceil(t.length / (W * 1.05)) * 13 + (r.s === 3 ? 6 : 2));
+      return '<row r="' + R + '" ht="' + ht + '" customHeight="1"><c r="A' + R + '" s="' + (r.s === 3 ? 3 : r.s === 4 ? 4 : 5) + '" t="inlineStr"><is><t xml:space="preserve">' + xlEsc(t) + '</t></is></c></row>'; }
+    return '<row r="' + R + '">' + r.c.map((v, j) => { const ref = col(j + 1) + R;
+      if(typeof v === 'number' && isFinite(v)) return '<c r="' + ref + '" s="' + (r.s === 1 ? 1 : 6) + '"><v>' + v + '</v></c>';
+      const t = String(v == null ? '' : v);
+      return '<c r="' + ref + '" s="' + (r.s === 1 ? 1 : t.length <= 12 ? 6 : 2) + '" t="inlineStr"><is><t xml:space="preserve">' + xlEsc(t) + '</t></is></c>'; }).join('') + '</row>';
+  }).join('');
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+    + '<sheetViews><sheetView workbookViewId="0" showGridLines="0"/></sheetViews><cols>' + w.map((x, j) => '<col min="' + (j + 1) + '" max="' + (j + 1) + '" width="' + x + '" customWidth="1"/>').join('') + '</cols>'
+    + '<sheetData>' + body + '</sheetData>' + (merges.length ? '<mergeCells count="' + merges.length + '">' + merges.map(m => '<mergeCell ref="' + m + '"/>').join('') + '</mergeCells>' : '')
+    + '<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToHeight="0"/></worksheet>';
+}
+function repWrap(html){ return /b-err/.test(String(html).slice(0, 200)) ? html : repTools() + '<div class="rep-doc">' + html + '</div>'; }
+
 function viewArchives(){
   const L = LANG === 'fr', fs = fmForms().filter(f => !hubLive(f));
   return `<div class="hub"><div class="hub-head"><button class="btn sec sm" onclick="go('#/maint')">‹ Maintenance</button><h2>Archives</h2>
@@ -17967,7 +18219,7 @@ async function dtaaXlsx(formId){
     {name:'_rels/.rels', text:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'},
     {name:'xl/workbook.xml', text:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Districts" sheetId="1" r:id="rId1"/><sheet name="' + (L ? 'Personnel' : 'Staff') + '" sheetId="2" r:id="rId2"/></sheets><definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">Districts!$A$1:$' + col(head.length) + '$' + (flats.length + 1) + '</definedName></definedNames></workbook>'},
     {name:'xl/_rels/workbook.xml.rels', text:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'},
-    {name:'xl/styles.xml', text:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="10"/><name val="Arial"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Arial"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF0B3C71"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf fontId="0" fillId="0" borderId="0"/><xf fontId="1" fillId="2" borderId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment wrapText="1" vertical="center"/></xf></cellXfs></styleSheet>'},
+    {name:'xl/styles.xml', text:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="4"><font><sz val="10"/><name val="Arial"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Arial"/></font><font><b/><sz val="13"/><color rgb="FF0B3C71"/><name val="Arial"/></font><font><b/><sz val="11"/><color rgb="FF0B3C71"/><name val="Arial"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF0B3C71"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE8EEF6"/></patternFill></fill></fills><borders count="2"><border/><border><left style="thin"><color rgb="FFB9C4D2"/></left><right style="thin"><color rgb="FFB9C4D2"/></right><top style="thin"><color rgb="FFB9C4D2"/></top><bottom style="thin"><color rgb="FFB9C4D2"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="7"><xf fontId="0" fillId="0" borderId="0"/><xf fontId="1" fillId="2" borderId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment wrapText="1" vertical="center"/></xf><xf fontId="0" fillId="0" borderId="1" applyBorder="1" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf><xf fontId="2" fillId="0" borderId="0" applyFont="1" applyAlignment="1"><alignment wrapText="1" vertical="center"/></xf><xf fontId="3" fillId="3" borderId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment wrapText="1" vertical="center"/></xf><xf fontId="0" fillId="0" borderId="0" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf><xf fontId="0" fillId="0" borderId="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="top"/></xf></cellXfs></styleSheet>'},
     {name:'xl/worksheets/sheet1.xml', text:sheet([head].concat(flats.map(fl => fl.map(c => c[1]))))},
     {name:'xl/worksheets/sheet2.xml', text:sheet(staffRows)}
   ];
