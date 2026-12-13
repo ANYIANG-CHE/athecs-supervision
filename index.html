@@ -1064,7 +1064,7 @@ tbody tr:hover{background:var(--brand-tint)}
    NACC powered by ICAP Global Health  © 2025-2026
    ===================================================================== */
 const SHEET_ID = '1tmejPIhf6L2mkL7CkZZ_0Sllcz8-So96Qh4v-SewqAo';
-const APP_VERSION = '5.16.2';
+const APP_VERSION = '5.17.0';
 /* The public dashboard. A separate, online-only page: nothing of it is downloaded
    to a phone. Central level can override this per console in Réglages. */
 /* Relative on purpose. dashboard.html sits beside index.html, so this
@@ -5716,7 +5716,6 @@ function viewHome(){
   </div>
   ${conflictBanner()}
   ${workTiles()}
-  ${typeof fmHomeCard==='function' ? fmHomeCard() : ''}
   ${dashHomeCard()}
   ${typeof roleRequestCard==='function' ? roleRequestCard() : ''}
 
@@ -7645,7 +7644,6 @@ function viewSiteHome(){
       ${L?'Dernière supervision':'Last supervision'} : <b>${esc(last.date||'')}</b> · ${pc((last.scores||visitScores(last)).overall.pct)}</div>`:''}
   </div>
   ${workTiles()}
-  ${typeof fmHomeCard==='function' ? fmHomeCard() : ''}
   ${dashHomeCard()}
 
   ${typeof roleRequestCard==='function' ? roleRequestCard() : ''}
@@ -15451,6 +15449,8 @@ function admTm(){
       ${tmPeriodMonthsEd(f, L)}</div>
       <div class="row" style="gap:6px">${String(f.status || '').toUpperCase() === 'DRAFT'
         ? `<button class="btn sm" ${DEMO ? 'disabled' : ''} onclick="instSetStatus(${esc(JSON.stringify(String(f.id)))}, 'OPEN')">▶ ${L ? 'Passer en direct' : 'Go live'}</button>` : ''}
+      ${dqaIs(f) && String(f.status || '').toUpperCase() === 'DRAFT' && !dqaRdqaHas(f)
+        ? `<button class="btn sec sm" onclick="dqaUseRdqa(${esc(JSON.stringify(String(f.id)))})">${L ? 'Questions RDQA' : 'RDQA questions'}</button>` : ''}
       <button class="btn sec sm" onclick="FM_PICK=${esc(JSON.stringify(f.id))};go('#/fm/${dtaaK(f.id)}')">${L ? 'Ouvrir' : 'Open'}</button>
       <button class="btn sec sm" onclick="go('#/tmq/${dtaaK(f.id)}')">✎ ${L ? 'Questions' : 'Questions'}</button></div></div>`).join('')}</div>` : ''}
   </div>`;
@@ -15496,6 +15496,18 @@ function tmPeriodMonthSet(id, m, on){
   p.months = next; f.version = (Number(f.version) || 1) + 1; f.layout.version = f.version;
   DB.save(); tmPublish(f); audit('TM_MONTHS', 'form', id + ' ' + next.join(','));
   render();
+}
+/* v5.17.0 — a DQA still in development takes the RDQA system assessment. Indicators,
+   sources and the verification band are kept; only the system questions change. */
+function dqaRdqaHas(f){ return ((f.layout || {}).sections || []).some(s => (s.items || []).some(it => /^R\d/.test(it.id))); }
+function dqaUseRdqa(id){
+  const L = LANG === 'fr', f = fmForms().filter(x => x.id === id)[0];
+  if(!f || (me() || {}).role !== 'ADMIN' || String(f.status || '').toUpperCase() !== 'DRAFT') return render();
+  if(!confirm(L ? 'Remplacer les questions « système » de cette DQA par celles du RDQA (22 + 3 nationales) ?' : 'Replace this DQA\'s system questions with the RDQA ones (22 + 3 national)?')) return;
+  f.layout.sections = JSON.parse(JSON.stringify(DQA_SEED.sections));
+  f.version = (Number(f.version) || 1) + 1; f.layout.version = f.version;
+  if(!DEMO){ DB.save(); tmPublish(f); audit('DQA_RDQA', 'form', id); }
+  toast(L ? '✓ Questions RDQA en place' : '✓ RDQA questions in place', 2500); render();
 }
 function tmPublish(f){
   queue('formPublish', {id:f.id, title:f.title || '', subtitle:f.subtitle || '', status:f.status, scope:f.scope || 'SITE',
@@ -15657,25 +15669,39 @@ var DQA_SRC = {REG:'Registre primaire (recomptage)', MOH:'Rapport MINSANTE', DAM
                DATIM:'DATIM', SCAN:'Scanform', DISP:'Registre de dispensation', STOCK:'Fiche de stock'};
 var DQA_SEED = {
   vf:{ok:[95, 105], warn:[90, 110]},
+  /* v5.17.0 — the system assessment of the RDQA tool (service delivery point level),
+     its five functional areas and questions, plus three national checks marked « + ». */
   sections:[
-    {k:'S1', fr:'1. Structures, rôles et capacités de S&E', items:[
-      {id:'S1.1', q:'Une personne est-elle désignée pour la gestion et la validation des données du site ?'},
-      {id:'S1.2', q:'Le personnel qui collecte et rapporte les données a-t-il été formé aux outils et aux définitions ?'},
-      {id:'S1.3', q:'Existe-t-il un mécanisme de supervision et de rétro-information sur la qualité des données ?'}]},
-    {k:'S2', fr:'2. Définitions des indicateurs et directives de rapportage', items:[
-      {id:'S2.1', q:'Les définitions nationales des indicateurs sont-elles disponibles et connues du personnel ?'},
-      {id:'S2.2', q:'Les délais et le circuit de rapportage sont-ils écrits et respectés ?'}]},
-    {k:'S3', fr:'3. Outils de collecte et de rapportage', items:[
-      {id:'S3.1', q:'Les registres standards (dépistage, TARV, dispensation, CPN, CVE) sont-ils disponibles et en quantité suffisante ?'},
-      {id:'S3.2', q:'Les registres sont-ils correctement remplis (aucune colonne clé vide, pas de ratures non paraphées) ?'},
-      {id:'S3.3', q:'Les Scanforms du dépistage sont-ils remplis pour chaque test VIH sérologique ?'}]},
-    {k:'S4', fr:'4. Gestion des données (validation, triangulation, archivage)', items:[
-      {id:'S4.1', q:'Une réunion mensuelle de validation des données est-elle tenue et documentée ?'},
-      {id:'S4.2', q:'La triangulation registre / DAMA / rapport est-elle faite avant l\'envoi du rapport ?'},
-      {id:'S4.3', q:'Les dossiers et registres sont-ils archivés de façon sûre et retrouvables ?'}]},
-    {k:'S5', fr:'5. Liens avec le système national de rapportage', items:[
-      {id:'S5.1', q:'Le rapport mensuel est-il transmis au district dans les délais ?'},
-      {id:'S5.2', q:'Les données DAMA / DHIS2 sont-elles saisies dans les délais et corrigées après validation ?'}]}
+    {k:'S1', fr:'I. Structures, fonctions et capacités de S&E', items:[
+      {id:'R1.1', q:'Un personnel désigné revoit les chiffres agrégés avant leur transmission au niveau supérieur (district, région, niveau central).'},
+      {id:'R1.2', q:'La responsabilité d\'enregistrer les services rendus dans les documents sources (registres) est clairement attribuée au personnel concerné.'},
+      {id:'R1.3', q:'Tout le personnel concerné a été formé aux procédures et aux outils de gestion des données.'}]},
+    {k:'S2', fr:'II. Définitions des indicateurs et directives de rapportage', items:[
+      {id:'R2.1', q:'Des directives écrites précisent au site ce qu\'il doit rapporter (définitions des indicateurs).'},
+      {id:'R2.2', q:'… comment les rapports doivent être soumis (format, canevas).'},
+      {id:'R2.3', q:'… à qui les rapports doivent être soumis.'},
+      {id:'R2.4', q:'… quand les rapports sont dus (délais).'}]},
+    {k:'S3', fr:'III. Outils de collecte et de rapportage', items:[
+      {id:'R3.1', q:'Des instructions claires expliquent comment remplir les outils de collecte et de rapportage.'},
+      {id:'R3.2', q:'Des outils standards de collecte et de rapportage ont été définis pour tous les niveaux.'},
+      {id:'R3.3', q:'… ces outils standards sont utilisés de façon constante par le site.'},
+      {id:'R3.4', q:'Tous les documents sources et rapports nécessaires à la mesure des indicateurs sont disponibles pour l\'audit (y compris des sorties datées si le système est informatisé).'},
+      {id:'R3.5', q:'Les données des documents sources sont assez précises pour mesurer les indicateurs (désagrégation par âge <15 / 15+ et par sexe quand l\'indicateur le demande).'},
+      {id:'R3.6', q:'+ Les Scanforms sont remplis pour chaque test VIH sérologique (pas pour le PCR/EID).'}]},
+    {k:'S4', fr:'IV. Processus de gestion des données', items:[
+      {id:'R4.1', q:'Quand les données papier sont saisies dans un ordinateur (DAMA, DHIS2), des contrôles de qualité existent (double saisie, vérification après saisie).'},
+      {id:'R4.2', q:'Si la saisie est informatisée, une procédure écrite de sauvegarde existe.'},
+      {id:'R4.3', q:'… la date de la dernière sauvegarde est récente au regard de la fréquence de mise à jour.'},
+      {id:'R4.4', q:'Les données personnelles sont tenues selon les règles de confidentialité nationales ou internationales.'},
+      {id:'R4.5', q:'Le système évite de compter deux fois la même personne (au sein du site et entre sites).'},
+      {id:'R4.6', q:'Le système permet d\'identifier et d\'enregistrer les abandons, les perdus de vue et les décès.'},
+      {id:'R4.7', q:'+ Une réunion mensuelle de validation des données est tenue et documentée.'},
+      {id:'R4.8', q:'+ La triangulation registre / DAMA / rapport est faite avant l\'envoi du rapport.'}]},
+    {k:'S5', fr:'V. Liens avec le système national de rapportage', items:[
+      {id:'R5.1', q:'Quand ils existent, les outils nationaux de collecte et de rapportage sont utilisés.'},
+      {id:'R5.2', q:'Les données sont rapportées par un canal unique du système national d\'information (DHIS2).'},
+      {id:'R5.3', q:'Le système enregistre où le service est rendu (région, district, aire de santé, site).'},
+      {id:'R5.4', q:'… ces lieux sont nommés selon la nomenclature standard.'}]}
   ].map(s => (s.items.forEach(it => { it.t = 'scale'; it.cat = 'Système'; it.how = '3 = oui, complètement ; 2 = partiellement ; 1 = non ; N/A'; }), s)),
   indicators:[
     {id:'HTS_TST', g:'1er 95', src:['MOH', 'DAMA', 'DHIS2', 'DATIM', 'SCAN'], age:true},
@@ -16292,31 +16318,68 @@ function reqMerge(j){
    MY WORK — the landing tiles, by account type                 (v5.13.0)
    Built from what is already on the phone; each tile opens the screen that does it.
    ===================================================================== */
+/* =====================================================================
+   THE LANDING PAGE                                               (v5.17.0)
+   Signed in, everyone first sees where they can go, by level: the routine
+   activities of the quarter (technical mentorship, facility and district, and
+   the DQA — console accounts), the Cordos/Majors supervision, the district
+   assessment, any other request, routine requests. Mentorship and DQA are
+   routine: their tile is always there and opens the current quarter.
+   ===================================================================== */
 function workTiles(){
   const L = LANG === 'fr', u = me(); if(!u) return '';
-  const t = [];
-  const tile = (ic, title, sub, hash, warn) => `<button class="item" style="text-align:left;cursor:pointer;width:100%" onclick="go('${hash}')">
-    <div style="min-width:0"><b>${ic} ${title}</b><div class="xs muted">${sub}</div></div>${warn ? `<span class="chip ${warn[0]}">${warn[1]}</span>` : ''}</button>`;
-  const open = fmForms().filter(f => String(f.status) === 'OPEN' || (DEMO && String(f.status) === 'DRAFT'));
-  const prog = f => { const us = tmUnits(f); const d = us.filter(x => ['SUBMITTED', 'APPROVED', 'SIGNED'].includes(fmStatus(fmEntry(f.id, x.id)))).length; return d + ' / ' + us.length; };
+  const vis = fmVisible();
+  const tile = (ic, title, sub, on, warn) => `<button class="pathcard" style="width:100%;margin:0 0 8px" ${on ? `onclick="${on}"` : 'disabled'}>
+    <div class="pico">${ic}</div><div class="ptxt"><b>${title}</b><span>${sub}</span></div>${warn ? `<span class="chip ${warn[0]}">${warn[1]}</span>` : ''}<span class="parr">›</span></button>`;
+  const unitsOf = f => (dtaaIs(f) || tmDist(f)) ? dtaaUnits() : (tmIs(f) || dqaIs(f)) ? tmUnits(f) : fmSitesFor();
+  const prog = f => { const us = unitsOf(f); const d = us.filter(x => ['SUBMITTED', 'APPROVED', 'SIGNED'].includes(fmStatus(fmEntry(f.id, x.id)))).length;
+    return isSuper() && !tmIs(f) && !dqaIs(f) ? d + (L ? ' soumis' : ' submitted') : d + ' / ' + us.length + (L ? ' soumis' : ' submitted'); };
+  const stLab = f => { const st = String(f.status || '').toUpperCase(); return st === 'OPEN' ? '' : ' · ' + instStatusLabel(st, L); };
+  const open = f => `fmOpen(${esc(JSON.stringify(String(f.id)))})`;
+  const out = [];
+  const group = (h, items) => { if(items.length) out.push(`<div class="xs muted" style="margin:6px 0;font-weight:700;letter-spacing:.04em">${h}</div>` + items.join('')); };
+
+  /* routine activities of the quarter */
   if(isSlot(u) && !isDistStaff(u)){
-    open.filter(tmIs).forEach(f => t.push(tile('🧭', esc(f.title), prog(f) + (L ? ' soumis' : ' submitted'), `#/fm/${dtaaK(f.id)}`)));
-    open.filter(dqaIs).forEach(f => t.push(tile('🔎', esc(f.title), prog(f) + (L ? ' soumis' : ' submitted'), `#/fm/${dtaaK(f.id)}`)));
-    const toApprove = (DB.d.formEntries || []).filter(e => fmStatus(e) === 'SUBMITTED' && (tmIs(tmForm(e.formId)) || dqaIs(tmForm(e.formId)))).length
-      + DB.d.visits.filter(v => v.status === 'SUBMITTED').length;
-    if(toApprove) t.push(tile('✓', L ? 'À approuver' : 'To approve', L ? 'Supervisions, mentorat, DQA' : 'Supervisions, mentorship, DQA', '#/visits', ['a', toApprove]));
-    if(u.role === 'ADMIN') t.push(tile('⚙', L ? 'Périodes et questions' : 'Periods and questions', L ? 'Ouvrir un trimestre, éditer les questions' : 'Open a quarter, edit the questions', '#/admin/inst'));
+    const cur = pred => vis.filter(pred).sort((a, b) => String(((b.layout || {}).period || {}).key || '').localeCompare(String(((a.layout || {}).period || {}).key || '')))[0];
+    const none = L ? 'Aucun trimestre ouvert' + (u.role === 'ADMIN' ? ' — ouvrez-le dans Périodes et questions' : ' — l\'administrateur l\'ouvre')
+                   : 'No quarter open' + (u.role === 'ADMIN' ? ' — open it in Periods and questions' : ' — the administrator opens it');
+    const noneGo = u.role === 'ADMIN' ? "go('#/admin/inst')" : '';
+    const r = [];
+    [[f => tmIs(f) && !tmDist(f), '🧭', L ? 'Mentorat technique — formation sanitaire' : 'Technical mentorship — facility'],
+     [f => tmIs(f) && tmDist(f), '🏛', L ? 'Mentorat technique — district' : 'Technical mentorship — district'],
+     [dqaIs, '🔎', L ? 'DQA — qualité des données (RDQA)' : 'DQA — data quality (RDQA)']].forEach(([pred, ic, t]) => {
+      const f = cur(pred), p = f ? (f.layout.period || {}) : {};
+      r.push(f ? tile(ic, t, esc((p.key || '') + ' · ' + tmMonthsTxt(p.months)) + ' · ' + prog(f) + stLab(f), open(f))
+               : tile(ic, t, none, noneGo));
+    });
+    group(L ? 'ACTIVITÉS DE ROUTINE DU TRIMESTRE' : 'ROUTINE ACTIVITIES OF THE QUARTER', r);
   }
+  /* the Cordos/Majors supervision, the district assessment, other requests */
+  const sv = [];
+  if(canSupervise() || isSuper()){
+    const toApprove = isSuper() ? DB.d.visits.filter(v => v.status === 'SUBMITTED').length
+      + (DB.d.formEntries || []).filter(e => fmStatus(e) === 'SUBMITTED' && (tmIs(tmForm(e.formId)) || dqaIs(tmForm(e.formId)))).length : 0;
+    const drafts = myOwnVisits().filter(v => v.status === 'DRAFT').length;
+    sv.push(tile('📝', L ? 'Supervision intégrée (Cordos / Majors)' : 'Integrated supervision (Cordos / Majors)',
+      [drafts ? drafts + (L ? ' brouillon(s)' : ' draft(s)') : '', toApprove ? toApprove + (L ? ' à approuver (supervision, mentorat, DQA)' : ' to approve (supervision, mentorship, DQA)') : '']
+        .filter(Boolean).join(' · ') || (L ? 'Supervisions et plans d\'action' : 'Supervisions and action plans'),
+      "go('#/visits')", toApprove ? ['a', toApprove] : null));
+  }
+  vis.filter(f => !tmIs(f) && !dqaIs(f)).forEach(f => sv.push(tile(dtaaIs(f) ? '🗂' : ahdIs(f) ? '🩺' : '📋', esc(f.title), prog(f) + stLab(f), open(f))));
   if(reqOn()){
     const todo = reqTodo(), late = todo.filter(reqLate).length;
     const sent = isSlot(u) ? reqs().filter(r => r.byUid === u.id && r.status === 'OPEN') : [];
     const sub = [todo.length ? todo.length + (L ? ' à répondre' : ' to answer') : '', sent.length ? sent.length + (L ? ' envoyée(s) ouvertes' : ' sent, open') : ''].filter(Boolean).join(' · ')
       || (L ? 'Aucune en attente' : 'Nothing pending');
     if(isSlot(u) || reqs().some(r => reqMineTo(r, u)))
-      t.push(tile('📨', L ? 'Demandes de routine' : 'Routine requests', sub, '#/req', late ? ['r', late + (L ? ' en retard' : ' late')] : todo.length ? ['a', todo.length] : null));
+      sv.push(tile('📨', L ? 'Demandes de routine' : 'Routine requests', sub, "go('#/req')", late ? ['r', late + (L ? ' en retard' : ' late')] : todo.length ? ['a', todo.length] : null));
   }
-  if(!t.length) return '';
-  return `<div class="card"><h3 style="margin:0 0 6px">${L ? 'Mon travail' : 'My work'}</h3><div class="list">${t.join('')}</div></div>`;
+  group(out.length ? (L ? 'AUTRES ACTIVITÉS' : 'OTHER ACTIVITIES') : (L ? 'MES ACTIVITÉS' : 'MY ACTIVITIES'), sv);
+  if(u.role === 'ADMIN') group('ADMINISTRATION',
+    [tile('⚙', L ? 'Périodes et questions' : 'Periods and questions', L ? 'Ouvrir un trimestre, choisir ses mois, éditer les questions, passer en direct' : 'Open a quarter, pick its months, edit the questions, go live', "go('#/admin/inst')")]);
+  if(!out.length) return '';
+  return `<div class="card"><h3 style="margin:0 0 8px">${L ? 'Où voulez-vous aller ?' : 'Where do you want to go?'}</h3>${out.join('')}</div>`;
 }
 
 /* =====================================================================
@@ -16590,7 +16653,7 @@ function dtaaPaint(formId, sid){
 /* ------------------------------------------------------------------ screens */
 function viewDistHome(){
   const L = LANG === 'fr', u = me() || {};
-  const cards = workTiles() + ((typeof fmHomeCard === 'function') ? fmHomeCard() : '')
+  const cards = workTiles()
     + `<div class="card"><div class="spread" style="flex-wrap:wrap;gap:8px"><div style="min-width:0">
         <b>📊 ${L ? 'Le mentorat dans mon district' : 'The mentorship in my district'}</b>
         <div class="xs muted">${L ? 'Couverture, scores et recommandations résolues ou en attente, par formation sanitaire.'
