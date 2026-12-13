@@ -1064,7 +1064,7 @@ tbody tr:hover{background:var(--brand-tint)}
    NACC powered by ICAP Global Health  © 2025-2026
    ===================================================================== */
 const SHEET_ID = '1tmejPIhf6L2mkL7CkZZ_0Sllcz8-So96Qh4v-SewqAo';
-const APP_VERSION = '5.16.0';
+const APP_VERSION = '5.16.1';
 /* The public dashboard. A separate, online-only page: nothing of it is downloaded
    to a phone. Central level can override this per console in Réglages. */
 /* Relative on purpose. dashboard.html sits beside index.html, so this
@@ -4834,7 +4834,11 @@ async function refreshSlots(loud){
     j=await r.json();
   }catch(e){ if(loud) toast(LANG==='fr'?'Serveur injoignable':'Server unreachable'); return 0; }
   if(applyReset(j)) return 0;
-  if(!j || !j.ok || !Array.isArray(j.slots)){ if(loud) toast(LANG==='fr'?'Serveur non à jour':'Server out of date'); return 0; }
+  if(!j || !j.ok || !Array.isArray(j.slots)){
+    /* say the real reason: a refused link password is not an old server */
+    if(loud && j && /bad token/i.test(String(j.error||''))) tokenRefused();
+    else if(loud) toast((LANG==='fr'?'Serveur : ':'Server: ')+String((j&&j.error)||(LANG==='fr'?'réponse inattendue':'unexpected answer')), 5000);
+    return 0; }
   /* ---- THE WHOLE ROSTER, FREE POSTS INCLUDED --------------------------------------
      Below, a slot that nobody holds is REMOVED from DB.d.users — rightly: an empty post
      must not appear on the sign-in screen, and nobody must be able to try to sign into
