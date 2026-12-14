@@ -32,6 +32,17 @@ function tabOf(name, create){
 }
 export function invalidate(){ C.ver = -1; C.tabs = new Map(); C.files = []; C.dirty = false; }
 
+function applyRows(list){
+  for(const x of list){
+    const t = tabOf(x.tab, true);
+    const cur = t.byId.get(x.id);
+    if(x.del){ if(cur){ t.rows.splice(t.rows.indexOf(cur), 1); t.byId.delete(x.id); } continue; }
+    if(cur){ cur.v = unpack(x.data); continue; }
+    const row = {id:x.id, v:unpack(x.data)};
+    /* ids only grow, so a new row belongs after every row held */
+    t.rows.push(row); t.byId.set(x.id, row);
+  }
+}
 export async function refresh(db){
   const first = C.ver < 0;
   const since = first ? 0 : C.ver;
@@ -40,20 +51,20 @@ export async function refresh(db){
   if(!first && now === C.ver) return;
   const hs = await db.prepare('SELECT tab, header FROM tabs WHERE ver > ?').bind(since).all();
   for(const h of hs.results || []){ const t = tabOf(h.tab, true); t.header = unpack(h.header); }
-  /* in pages: a first load can be the whole workbook */
+  if(!first){
+    /* only what changed, through the ver index. "ORDER BY id" here made D1 walk the whole
+       table by id on every request (8.5 M rows read in a day, over the free limit). */
+    const r = await db.prepare('SELECT id, tab, del, data FROM rows INDEXED BY rows_ver WHERE ver > ?').bind(since).all();
+    applyRows((r.results || []).sort((a, b) => a.id - b.id));
+    C.ver = now;
+    return;
+  }
+  /* in pages: a first load is the whole workbook */
   let after = 0;
   for(;;){
     const r = await db.prepare('SELECT id, tab, del, data FROM rows WHERE ver > ? AND id > ? ORDER BY id LIMIT 2000').bind(since, after).all();
     const list = r.results || [];
-    for(const x of list){
-      const t = tabOf(x.tab, true);
-      const cur = t.byId.get(x.id);
-      if(x.del){ if(cur){ t.rows.splice(t.rows.indexOf(cur), 1); t.byId.delete(x.id); } continue; }
-      if(cur){ cur.v = unpack(x.data); continue; }
-      const row = {id:x.id, v:unpack(x.data)};
-      /* ids only grow, so a new row belongs after every row held */
-      t.rows.push(row); t.byId.set(x.id, row);
-    }
+    applyRows(list);
     if(list.length < 2000) break;
     after = list[list.length - 1].id;
   }
