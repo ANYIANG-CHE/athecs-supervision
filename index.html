@@ -1136,7 +1136,7 @@ tbody tr:hover{background:var(--brand-tint)}
    NACC powered by ICAP Global Health  © 2025-2026
    ===================================================================== */
 const SHEET_ID = '1tmejPIhf6L2mkL7CkZZ_0Sllcz8-So96Qh4v-SewqAo';
-const APP_VERSION = '5.25.3';
+const APP_VERSION = '5.25.4';
 /* The public dashboard. A separate, online-only page: nothing of it is downloaded
    to a phone. Central level can override this per console in Réglages. */
 /* Relative on purpose. dashboard.html sits beside index.html, so this
@@ -4904,6 +4904,27 @@ function applyReset(j){
   return true;
 }
 
+/* THE ROLE COMES FROM THE SERVER TOO.                               (v5.25.4)
+   Phones took status, districts and facilities from the server but never the role,
+   so a supervisor the administrator turned into a mentor stayed a supervisor on
+   their own phone — same door, same screens. A settled role is the server's: it is
+   taken here for ordinary accounts (never a slot, never a two-role account), and
+   the login door follows when this phone was waiting at the old one. */
+const PULL_ROLES = ['SUPERVISOR', 'SITE', 'VIEWER', 'DISTRICT', 'MENTOR'];
+function takeRole(u, s){
+  if(!u || !s || isSlot(u) || s.dual === true || isDual(u)) return false;
+  const r = String(s.role || '').toUpperCase();
+  if(r === 'MENTOR'){ u.tools = Array.isArray(s.tools) ? s.tools : []; const sv = realSites(s.sites); u.sites = sv; u.siteId = sv[0]; u.districts = districtsOfSites(sv); }
+  if(!PULL_ROLES.includes(r) || r === u.role) return false;
+  const before = u.role; u.role = r;
+  try{ audit('USER_ROLE', 'user', u.name + ' : ' + roleLabel(before) + ' → ' + roleLabel(r)); }catch(e){}
+  const door = {SUPERVISOR:'sup', SITE:'site', DISTRICT:'dist', MENTOR:'ment'}[r];
+  if(door && ['sup', 'site', 'dist', 'ment'].includes(LG_PATH) && LG_PATH !== door
+     && (DB.d.session === u.id || !DB.d.users.some(x => x.id !== u.id && !isSlot(x) && !x.remote))){
+    LG_PATH = door; try{ localStorage.setItem('ath_path', door); }catch(e){}
+  }
+  return true;
+}
 /* ---------- device pulls its own state ---------- */
 async function refreshMyState(loud){
   const u=me(), api=DB.d.config.api;
@@ -4917,6 +4938,7 @@ async function refreshMyState(loud){
     const s=j.user, before=userStatus(u);
     const st=normStatus(s.status);
     if(st) u.status = st;                 // an unreadable status leaves the local one alone
+    const roleMoved = st === U_ACTIVE && takeRole(u, s);
     u.active = s.active !== false;
     if(s.hasPin !== undefined) u.hasPin = s.hasPin === true;
     /* ---- the second hat, and its removal --------------------------------------------
@@ -4944,6 +4966,9 @@ async function refreshMyState(loud){
       toast(after===U_ACTIVE
         ? (LANG==='fr'?'✓ Compte validé — vous pouvez commencer':'✓ Account approved — you can start')
         : (LANG==='fr'?'Statut mis à jour : '+after:'Status updated: '+after), 3400);
+      render();
+    } else if(roleMoved){
+      toast((LANG==='fr'?'Votre compte est maintenant : ':'Your account is now: ')+roleLabel(u.role), 3600);
       render();
     } else if(loud){
       toast(LANG==='fr'?'Statut inchangé : '+after:'Status unchanged: '+after);
@@ -4982,6 +5007,7 @@ async function refreshLocalAccounts(loud){
       if(Array.isArray(s.districts) && s.districts.length) u.districts = s.districts;
       const sv = realSites(s.sites); if(sv.length){ u.sites=sv; u.siteId=sv[0]; }
       u.decisionNote = s.decisionNote || '';
+      if(userStatus(u) === U_ACTIVE && takeRole(u, s)) changed++;
       if(userStatus(u) !== before){
         changed++;
         audit('USER_STATE','user', u.name+' : '+before+' → '+userStatus(u));
@@ -5337,6 +5363,7 @@ async function refreshRoster(loud){
           local.matricule=local.matricule||s.matricule; local.idType=local.idType||s.idType;
           if(!local.idNumber && s.idLast) local.idLast=s.idLast;
           const sv2=realSites(s.sites); if(sv2.length){ local.sites=sv2; local.siteId=sv2[0]; }
+          if(st2===U_ACTIVE) takeRole(local, s);
           if(local.role==='MENTOR'){ local.sites=sv2; local.siteId=sv2[0]; local.tools=Array.isArray(s.tools)?s.tools:[]; }
           // PIN recovery: who has asked, and whether a code is still outstanding.
           // The code itself is never transmitted.
