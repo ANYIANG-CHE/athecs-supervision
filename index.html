@@ -1136,7 +1136,7 @@ tbody tr:hover{background:var(--brand-tint)}
    NACC powered by ICAP Global Health  © 2025-2026
    ===================================================================== */
 const SHEET_ID = '1tmejPIhf6L2mkL7CkZZ_0Sllcz8-So96Qh4v-SewqAo';
-const APP_VERSION = '5.24.0';
+const APP_VERSION = '5.25.0';
 /* The public dashboard. A separate, online-only page: nothing of it is downloaded
    to a phone. Central level can override this per console in Réglages. */
 /* Relative on purpose. dashboard.html sits beside index.html, so this
@@ -1620,7 +1620,8 @@ function roleLabel(k){
            SUPER:      L?'Super utilisateur':'Super user',
            ADMIN:      L?'Administrateur':'Administrator',
            SITE:       L?'Personnel du site':'Facility staff',
-           VIEWER:     L?'Lecteur':'Viewer'})[k] || k;
+           VIEWER:     L?'Lecteur':'Viewer',
+           MENTOR:     L?'Mentor / évaluateur':'Mentor / evaluator'})[k] || k;
 }
 /* ---- WHAT A PERSON IS, NOT WHAT THEIR PRINCIPAL ROLE IS ----------------------------
    roleLabel() prints one role, because `role` holds one role. On an account carrying
@@ -2302,7 +2303,7 @@ function myRegions(){
 function isDual(u){ return !!(u && u.dual === true); }
 /* Does this account carry the hat at all — regardless of which space is open. */
 function hasSupHat(u){
-  if(!u || isSlot(u) || u.role === 'DISTRICT') return false;
+  if(!u || isSlot(u) || u.role === 'DISTRICT' || u.role === 'MENTOR') return false;
   return u.role !== 'SITE' || isDual(u);
 }
 function hasSiteHat(u){
@@ -2761,7 +2762,12 @@ function shell(inner, navKey){
   const pend = DB.d.outbox.length;
   /* 'none' is the front step: a screen that asks which door you want should
      not also carry the app's own tabs, which are the inside of one of them. */
-  const nav = (!u || navKey === 'none') ? '' : isDistStaff(u) ? `
+  const nav = (!u || navKey === 'none') ? '' : isMentor(u) ? `
+   <div class="nav">
+     <a href="#/home" onclick="goHome();return false" class="${navKey==='home'?'on':''}">${LANG==='fr'?'Mes outils':'My tools'}</a>
+     <a href="#/reps" class="${navKey==='reps'?'on':''}">${LANG==='fr'?'Rapports':'Reports'}</a>
+     <a href="#/chat" class="${navKey==='chat'?'on':''}">${T('chat')}${unread()?' <span class="badge">'+unread()+'</span>':''}</a>
+   </div>` : isDistStaff(u) ? `
    <div class="nav">
      <a href="#/home" onclick="goHome();return false" class="${navKey==='home'?'on':''}">${LANG==='fr'?'Mon district':'My district'}</a>
      ${navReq(navKey)}
@@ -3058,6 +3064,19 @@ function render(){
   if(!u)          return paint(viewLogin(), undefined, r);
   if(!canWork(u)) return paint(viewGate(u), undefined, r);
   let html='', key=r[0];
+  if(isMentor(u)){
+    /* mentor / evaluator: the instruments and facilities the administrator opened, nothing else */
+    if(r[0]==='chat') return paint(viewChat(r[1]), 'chat', r);
+    if(r[0]==='reps') return paint(viewReps(), 'home', r);
+    if(r[0]==='rep') return paint(repWrap(viewRep(r[1], r[2])), 'home', r);
+    const fx = fmForms().filter(x => x.id === r[1])[0];
+    if(r[0]==='dqar' && fx && fmMayFill(fx, r[2])) return paint(repWrap(viewDqaReport(r[1], r[2])), 'home', r);
+    if(r[0]==='fm' && fx && fmMayFill(fx)){
+      if(r[2] && fmMayFill(fx, r[2])) return paint(viewFormFill(r[1], r[2]), 'home', r);
+      FM_PICK = r[1]; return paint(viewForms(), 'home', r);
+    }
+    return paint(viewMentorHome(), 'home', r);
+  }
   if(isDistStaff(u)){
     /* district staff: the district's assessments and their messages, nothing of the mentorship */
     if(r[0]==='chat') return paint(viewChat(r[1]), 'chat', r);
@@ -3149,7 +3168,7 @@ function loginHeader(){
 
 function viewLogin(){
   if(LG_PATH==='choose') return viewLoginChooser();
-  if(!['sup','adm','site','dist'].includes(LG_PATH)) return viewWelcome();
+  if(!['sup','adm','site','dist','ment'].includes(LG_PATH)) return viewWelcome();
   if(LG_PATH==='adm') return viewLoginAdmin();
   return viewLoginRole(LG_PATH);
 }
@@ -3358,6 +3377,14 @@ function viewLoginChooser(){
       <span class="parr">›</span>
     </button>
 
+    <button class="pathcard" onclick="setPath('ment')">
+      <div class="pico sup">🩺</div>
+      <div class="ptxt"><b>${L?'Mentor / évaluateur':'Mentor / evaluator'}</b>
+        <span>${L?'Mentorat technique et DQA seulement, sur les formations sanitaires attribuées'
+                 :'Technical mentorship and DQA only, on the facilities assigned'}</span></div>
+      <span class="parr">›</span>
+    </button>
+
     <button class="pathcard" onclick="setPath('adm')">
       <div class="pico adm">🛡</div>
       <div class="ptxt"><b>${L?'Administration':'Administration'}</b>
@@ -3388,8 +3415,8 @@ function installBanner(){
 
 function viewLoginRole(path){
   const L=LANG==='fr';
-  const want = path==='site' ? 'SITE' : path==='dist' ? 'DISTRICT' : 'SUPERVISOR';
-  const isD = path==='dist';
+  const want = path==='site' ? 'SITE' : path==='dist' ? 'DISTRICT' : path==='ment' ? 'MENTOR' : 'SUPERVISOR';
+  const isD = path==='dist', isM = path==='ment';
   /* EVERY account on this device is listed, whatever its state.
      Filtering out u.active===false meant that the moment central deactivated somebody,
      their own account vanished from their own phone and the screen told them "no account
@@ -3399,7 +3426,7 @@ function viewLoginRole(path){
   /* A dual account belongs in BOTH doors, under the same PIN: the door the person
      chooses is simply the space the app opens in. */
   const users = DB.d.users.filter(u=> !isSlot(u) &&
-    (want==='DISTRICT' ? u.role==='DISTRICT' : want==='SITE' ? hasSiteHat(u) : hasSupHat(u)));
+    (want==='DISTRICT' ? u.role==='DISTRICT' : want==='MENTOR' ? u.role==='MENTOR' : want==='SITE' ? hasSiteHat(u) : hasSupHat(u)));
   const isS = path==='site';
   const stChip = u => { const st=userStatus(u);
     return st===U_ACTIVE ? '' :
@@ -3410,7 +3437,7 @@ function viewLoginRole(path){
   <div class="card" style="max-width:470px;margin:24px auto">
     ${loginHeader()}
     <div class="pathbadge"><span class="pico ${isS?'site':'sup'} sm">${isS?'🏥':isD?'🏛':'👥'}</span> ${
-      isS ? (L?'Espace personnel du site':'Facility staff area') : isD ? (L?'Espace équipe du district':'District staff area')
+      isS ? (L?'Espace personnel du site':'Facility staff area') : isD ? (L?'Espace équipe du district':'District staff area') : isM ? (L?'Espace mentor / évaluateur':'Mentor / evaluator area')
           : (L?'Espace superviseur':'Supervisor area')}</div>
     <hr>
     ${users.length? `
@@ -3430,6 +3457,7 @@ function viewLoginRole(path){
       <button class="btn sec blk sm" onclick="enrolModal('${want}')">＋ ${
         isS ? (L?'Enrôler un autre agent du site':'Enrol another staff member')
             : isD ? (L?'Enrôler un autre membre du district':'Enrol another district staff member')
+            : isM ? (L?'Enrôler un autre mentor / évaluateur':'Enrol another mentor / evaluator')
             : (L?'Enrôler un autre superviseur':'Enrol another supervisor')}</button>
       <button class="btn sec blk sm" style="margin-top:8px" onclick="forgotPinModal()">${L?'Obtenir un code temporaire':'Get a temporary code'}</button>
       <button class="btn sec blk sm" style="margin-top:8px" ${ONLINE?'':'disabled'}
@@ -3451,6 +3479,7 @@ function viewLoginRole(path){
       <button class="btn sec blk" onclick="enrolModal('${want}')">＋ ${
         isS ? (L?'S\'enrôler comme personnel du site':'Enrol as facility staff')
             : isD ? (L?'S\'enrôler comme équipe du district':'Enrol as district staff')
+            : isM ? (L?'S\'enrôler comme mentor / évaluateur':'Enrol as a mentor / evaluator')
             : (L?'S\'enrôler comme superviseur':'Enrol as a supervisor')}</button>
     `}
     <hr>
@@ -3864,7 +3893,7 @@ async function doLogin(){
 
   const path = isSlot(u) ? 'adm'
              : (isDual(u) && (LG_PATH==='site'||LG_PATH==='sup')) ? LG_PATH
-             : (u.role==='SITE' ? 'site' : u.role==='DISTRICT' ? 'dist' : 'sup');
+             : (u.role==='SITE' ? 'site' : u.role==='DISTRICT' ? 'dist' : u.role==='MENTOR' ? 'ment' : 'sup');
   try{ localStorage.setItem('ath_path', path); }catch(e){}
   LG_PATH = path;
   /* the door chosen IS the space opened — a dual account signing in at the facility
@@ -3969,10 +3998,11 @@ function saveForcedPin(uid){
 function enrolModal(role){
   ENROL_ROLE = role || 'SUPERVISOR';
   ENROL_SITES = [];
-  const isS = ENROL_ROLE==='SITE', isD = ENROL_ROLE==='DISTRICT';
+  const isS = ENROL_ROLE==='SITE', isD = ENROL_ROLE==='DISTRICT', isM = ENROL_ROLE==='MENTOR';
   const dis = [...new Set(DB.d.sites.map(s=>s.district))].filter(Boolean).sort();
   modal(isS ? (LANG==='fr'?'Enrôlement — personnel du site':'Enrolment — facility staff')
             : isD ? (LANG==='fr'?'Enrôlement — équipe du district':'Enrolment — district staff')
+            : isM ? (LANG==='fr'?'Enrôlement — mentor / évaluateur':'Enrolment — mentor / evaluator')
             : (LANG==='fr'?'Enrôlement superviseur':'Supervisor enrolment'), `
    <p class="small muted">${LANG==='fr'
      ?'La pièce d\'identité est enregistrée une seule fois, ici. Elle sera référencée automatiquement à chaque demande de modification de site.'
@@ -4009,6 +4039,10 @@ function enrolModal(role){
    <label class="f" style="margin-top:12px"><span>${LANG==='fr'
      ?'Mes formations sanitaires *':'My facilities *'}</span></label>
    <div id="en-sitelist"></div>
+   ` : isM ? `
+   <div class="banner b-info xs">${LANG==='fr'
+     ?'L\'administrateur choisit vos outils (mentorat technique, checklist district, DQA) et vos formations sanitaires en validant votre compte. Vous ne verrez rien d\'autre.'
+     :'The administrator chooses your tools (technical mentorship, district checklist, DQA) and your facilities when approving your account. You will see nothing else.'}</div>
    ` : isD ? `
    <label class="f"><span>${LANG==='fr'?'Votre district de santé *':'Your health district *'}</span>
      <select id="en-ddis"><option value="">${T('select')}</option>${dis.map(d=>`<option>${esc(d)}</option>`).join('')}</select></label>
@@ -4078,9 +4112,9 @@ async function doEnrol(){
   const g=id=>$('#'+id)?$('#'+id).value.trim():'';
   const name=g('en-name'), fn=g('en-fn'), idt=g('en-idt'), idn=g('en-idn'),
         tel=g('en-tel'), pin=g('en-pin');
-  const isS = ENROL_ROLE==='SITE', isD = ENROL_ROLE==='DISTRICT';
+  const isS = ENROL_ROLE==='SITE', isD = ENROL_ROLE==='DISTRICT', isM = ENROL_ROLE==='MENTOR';
   const sites = isS ? ENROL_SITES.slice() : [];
-  const dis = isS ? districtsOfSites(sites)
+  const dis = isM ? [] : isS ? districtsOfSites(sites)
             : isD ? [g('en-ddis')].filter(Boolean)
                   : Array.from($('#en-dis').selectedOptions).map(o=>o.value);
   const file=$('#en-idf').files[0];
@@ -4088,7 +4122,7 @@ async function doEnrol(){
   if(!name)miss.push(T('name')); if(!idn)miss.push('N° pièce'); if(!file)miss.push('Photo pièce');
   if(!tel)miss.push('Téléphone');
   if(isS){ if(!sites.length) miss.push(LANG==='fr'?'Au moins une formation sanitaire':'At least one facility'); }
-  else if(!dis.length) miss.push('District');
+  else if(!isM && !dis.length) miss.push('District');
   if(pin.length<4)miss.push('PIN');
   if(!$('#en-dec').checked)miss.push('Déclaration');
   if(miss.length) return blockedModal(miss);
@@ -4145,7 +4179,7 @@ function roleAskFromEnrol(dup){
   if(!hit) return `<div class="banner b-info xs" style="margin-top:8px">${L
     ?'Si cette personne n\'est pas vous, appuyez sur « Non, c\'est quelqu\'un d\'autre » et dites pourquoi. Si c\'est vous mais que le numéro de téléphone diffère, appelez un super utilisateur plutôt que de créer un deuxième compte.'
     :'If that person is not you, press "No, this is somebody else" and say why. If it is you but the telephone number is different, call a super user rather than creating a second account.'}</div>`;
-  if(ENROL_ROLE==='DISTRICT' || hit.role==='DISTRICT') return '';
+  if(ENROL_ROLE==='DISTRICT' || hit.role==='DISTRICT' || ENROL_ROLE==='MENTOR' || hit.role==='MENTOR') return '';
   if(isDual(hit) || (hit.role==='SITE') === (want==='SITE')) return '';
   ROLE_ASK_ID = hit.id;
   return `<div class="banner b-ok" style="margin-top:8px">
@@ -4190,7 +4224,7 @@ function useExisting(uid){
   /* land on the door that lists this account: for a dual account either door works,
      so stay on the one the person chose rather than overriding their choice */
   if(u) setPath(isDual(u) ? (LG_PATH==='site'||LG_PATH==='sup' ? LG_PATH : (u.role==='SITE'?'site':'sup'))
-                          : (u.role==='SITE'?'site':u.role==='DISTRICT'?'dist':'sup'));
+                          : (u.role==='SITE'?'site':u.role==='DISTRICT'?'dist':u.role==='MENTOR'?'ment':'sup'));
   else render();
   setTimeout(()=>{
     const sel=$('#lg-user'); if(sel){ sel.value=uid; }
@@ -4863,6 +4897,7 @@ async function refreshMyState(loud){
     const sv=realSites(s.sites);
     if(sv.length){ u.sites = sv; u.siteId = sv[0]; }
     else if(wasDual && !u.dual && u.role!=='SITE'){ u.sites = []; u.siteId = undefined; }
+    if(u.role==='MENTOR'){ u.sites = sv; u.siteId = sv[0]; u.tools = Array.isArray(s.tools) ? s.tools : []; }
     if(wasDual && !u.dual) roleRevokedNotice(u);
     u.decisionNote = s.decisionNote || '';
     u.pinHelp = s.pinHelp || null;          // cleared once central has issued a code
@@ -5188,7 +5223,7 @@ function adoptAccount(uid){
     matricule:s.matricule, idType:s.idType, idLast:s.idLast,
     phone:s.phone?String(s.phone):'', email:s.email,
     districts:Array.isArray(s.districts)?s.districts:[],
-    sites:realSites(s.sites), siteId:realSites(s.sites)[0],
+    sites:realSites(s.sites), siteId:realSites(s.sites)[0], tools:Array.isArray(s.tools)?s.tools:[],
     status:normStatus(s.status)||U_PENDING, active:s.active!==false,
     dual:s.dual===true, req:s.req||null,
     decisionNote:s.decisionNote||'', enrolled:s.enrolled||Date.now(), pin:'',
@@ -5196,7 +5231,7 @@ function adoptAccount(uid){
   DB.save(); audit('ACCOUNT_ADOPTED','user', s.name+' récupéré sur ce téléphone');
   closeModal();
   setPath(s.dual===true && (LG_PATH==='site'||LG_PATH==='sup') ? LG_PATH
-          : (s.role==='SITE'?'site':s.role==='DISTRICT'?'dist':'sup'));
+          : (s.role==='SITE'?'site':s.role==='DISTRICT'?'dist':s.role==='MENTOR'?'ment':'sup'));
   setTimeout(()=>{
     const sel=$('#lg-user'); if(sel) sel.value=s.id;
     const pin=$('#lg-pin'); if(pin) pin.focus();
@@ -5266,6 +5301,7 @@ async function refreshRoster(loud){
           local.matricule=local.matricule||s.matricule; local.idType=local.idType||s.idType;
           if(!local.idNumber && s.idLast) local.idLast=s.idLast;
           const sv2=realSites(s.sites); if(sv2.length){ local.sites=sv2; local.siteId=sv2[0]; }
+          if(local.role==='MENTOR'){ local.sites=sv2; local.siteId=sv2[0]; local.tools=Array.isArray(s.tools)?s.tools:[]; }
           // PIN recovery: who has asked, and whether a code is still outstanding.
           // The code itself is never transmitted.
           local.pinHelp=s.pinHelp||null;
@@ -5278,7 +5314,7 @@ async function refreshRoster(loud){
         DB.d.users.push({id:s.id, name:s.name, role:s.role||'SUPERVISOR', fn:s.fn,
           matricule:s.matricule, idType:s.idType, idLast:s.idLast,
           phone:s.phone, email:s.email, districts:s.districts||[], sites:s.sites||[],
-          dual:s.dual===true, req:s.req||null,
+          tools:Array.isArray(s.tools)?s.tools:[], dual:s.dual===true, req:s.req||null,
           status:normStatus(s.status)||U_PENDING,
           active:s.active!==false, enrolled:s.enrolled||Date.now(), remote:true,
           /* a request made before this console first saw the account must show at once */
@@ -5319,6 +5355,10 @@ function approveUser(uid){
   /* Every hat this account carries must have a real scope. An empty scope is not a
      harmless blank: an empty facility list shows the person nothing, and an empty
      district list used to show them the whole region. */
+  if(isMentor(u) && (me()||{}).role!=='ADMIN')
+    return toast(L?'Un mentor / évaluateur est validé par l\'administrateur':'A mentor / evaluator is approved by the administrator', 3600);
+  if(isMentor(u) && (!(u.tools||[]).length || !(u.sites||[]).length))
+    return toast(L?'Choisissez ses outils et ses formations sanitaires (Planification ▸ Mentors) avant de valider':'Choose their tools and facilities (Planning ▸ Mentors) before approving', 4000);
   if(hasSiteHat(u) && !(u.sites&&u.sites.length))
     return toast(L?'Attribuez une formation sanitaire avant de valider':'Assign a facility before approving');
   if(hasSupHat(u) && !(Array.isArray(u.districts) && u.districts.length))
@@ -5568,12 +5608,13 @@ async function refreshAdmins(loud){
    ===================================================================== */
 function roleLabelFor(r){ const L=LANG==='fr';
   if(r==='DISTRICT') return L?'Équipe du district':'District staff';
+  if(r==='MENTOR') return L?'Mentor / évaluateur':'Mentor / evaluator';
   return r==='SITE' ? (L?'Personnel du site':'Facility staff')
                     : (L?'Superviseur':'Supervisor'); }
 
 /* What this person is missing, or '' when they already have both. */
 function missingHat(u){
-  if(!u || isSlot(u) || isDual(u) || u.role==='DISTRICT') return '';
+  if(!u || isSlot(u) || isDual(u) || u.role==='DISTRICT' || u.role==='MENTOR') return '';
   return u.role==='SITE' ? 'SUPERVISOR' : 'SITE';
 }
 function reqPending(u){ return !!(u && u.req && String(u.req.status||'').toUpperCase()==='PENDING'); }
@@ -7930,6 +7971,7 @@ function siteInScope(siteId){
      register would read zero of eighty-four on the landing screen. A scope narrows a
      signed-in console; with nobody signed in there is nothing to narrow. */
   const u = me(); if(!u) return true;
+  if(isMentor(u)) return (u.sites || []).includes(siteId);   /* the facilities the administrator picked, and no others */
   const s = siteById(siteId);
   if(!s) return true;                           // a renamed facility is never hidden
   const ds = myDistricts();
@@ -10331,12 +10373,14 @@ function userKind(u){
   if(!u) return '';
   if(isSlot(u)) return 'console';
   if(u.role === 'DISTRICT') return 'district';
+  if(u.role === 'MENTOR') return 'mentor';
   if(isDual(u)) return 'dual';
   return u.role === 'SITE' ? 'site' : 'sup';
 }
 function userKinds(withConsole){
   const L = LANG === 'fr';
   return [{v:'district', t:L ? 'Équipe du district' : 'District staff'},
+          {v:'mentor',   t:L ? 'Mentor / évaluateur' : 'Mentor / evaluator'},
           {v:'site',     t:L ? 'Personnel du site seulement' : 'Facility staff only'},
           {v:'sup',      t:L ? 'Superviseur seulement' : 'Supervisor only'},
           {v:'dual',     t:L ? 'Superviseur + personnel du site' : 'Supervisor + facility staff'}]
@@ -12477,6 +12521,8 @@ function fmMayFill(f, siteId){
                        && (!siteId || dtaaMyDistricts().includes(dtaaDistOf(siteId)));
   /* technical mentorship: console accounts only (super users, ATHECS staff, national
      team), each within its own scope; never the supervisors, never district staff */
+  if(isMentor(u)) return (tmIs(f) || dqaIs(f)) && mentorMay(f, u) && (!siteId
+    || (tmDist(f) ? dtaaMyDistricts().includes(dtaaDistOf(siteId)) : siteInScope(siteId) && tmPlanOk(f, siteId)));
   if(dqaIs(f)) return isSlot(u) && !isDistStaff(u) && (!siteId || (siteInScope(siteId) && tmPlanOk(f, siteId)));
   if(tmIs(f)) return isSlot(u) && !isDistStaff(u) && (!siteId
     || (tmDist(f) ? dtaaMyDistricts().includes(dtaaDistOf(siteId)) : siteInScope(siteId) && tmPlanOk(f, siteId)));
@@ -15094,7 +15140,8 @@ function demoEnter(to){
     mk('DEMO-DCON', 'Démo — Console district ' + d1, 'SUPER', {grade:'district', districts:[d1], claimed:true, slot:true}),
     mk('DEMO-SUP', 'Démo — Superviseur ' + d1 + '/' + d2, 'SUPERVISOR', {districts:[d1, d2]}),
     mk('DEMO-SITE', 'Démo — Personnel ' + (site1.facility || ''), 'SITE', {sites:[site1.id], siteId:site1.id, districts:[d1]}),
-    mk('DEMO-DIST', 'Démo — Équipe du district ' + d1, 'DISTRICT', {districts:[d1]})
+    mk('DEMO-DIST', 'Démo — Équipe du district ' + d1, 'DISTRICT', {districts:[d1]}),
+    mk('DEMO-MENT', 'Démo — Mentor / évaluateur', 'MENTOR', {sites:[site1.id], siteId:site1.id, districts:[d1], tools:['TMS', 'TMD', 'DQA']})
   ];
   demo.session = 'DEMO-ADMIN';
   try{
@@ -15119,7 +15166,7 @@ function confirmBox(msg){ try{ return window.confirm(msg); }catch(e){ return fal
 function demoAs(uid){
   if(!DEMO) return;
   DB.d.session = uid; DB.save(); passLanding();
-  try{ localStorage.setItem('ath_path', uid === 'DEMO-SITE' ? 'site' : uid === 'DEMO-DIST' ? 'dist'
+  try{ localStorage.setItem('ath_path', uid === 'DEMO-SITE' ? 'site' : uid === 'DEMO-DIST' ? 'dist' : uid === 'DEMO-MENT' ? 'ment'
     : (uid === 'DEMO-SUP' ? 'sup' : 'adm')); }catch(e){}
   goHome();
 }
@@ -17192,12 +17239,12 @@ function plnStart(key){
 function viewPlan(tab){
   const L = LANG === 'fr';
   if((me() || {}).role !== 'ADMIN') return '<div class="banner b-err">' + (L ? 'Réservé à l\'administrateur.' : 'Administrator only.') + '</div>';
-  tab = ['plan', 'per', 'q', 'fac'].includes(tab) ? tab : 'plan';
+  tab = ['plan', 'per', 'q', 'fac', 'ment'].includes(tab) ? tab : 'plan';
   const tabs = [['plan', L ? '1. Formations du trimestre' : '1. Quarter facilities'], ['per', L ? '2. Périodes et cycles' : '2. Periods and cycles'],
-                ['q', L ? '3. Questions' : '3. Questions'], ['fac', L ? '4. Registre des formations' : '4. Facility register']];
+                ['q', L ? '3. Questions' : '3. Questions'], ['fac', L ? '4. Registre des formations' : '4. Facility register'], ['ment', L ? '5. Mentors / évaluateurs' : '5. Mentors / evaluators']];
   const body = tab === 'per' ? `<div class="card"><h3 style="margin:0 0 4px">${L ? 'Trimestres — mentorat technique et DQA' : 'Quarters — technical mentorship and DQA'}</h3></div>${admTm()}
       <div class="card"><h3 style="margin:0 0 4px">${L ? 'Cycles — mentorat Cordos / Majors' : 'Cycles — Cordos / Majors mentorship'}</h3></div>${admCycles()}`
-    : tab === 'q' ? plnQuestions(L) : tab === 'fac' ? plnRegister(L) : plnSelect(L);
+    : tab === 'q' ? plnQuestions(L) : tab === 'fac' ? plnRegister(L) : tab === 'ment' ? plnMentors(L) : plnSelect(L);
   return `<div class="card"><button class="btn sec sm" onclick="go('#/maint')">‹ Maintenance</button>
     <h2 style="margin:8px 0 2px">${L ? 'Planification' : 'Planning'}</h2>
     <p class="small muted" style="margin:0">${L ? 'Tout ce qui prépare le travail de terrain, au même endroit : les périodes, les formations sanitaires à visiter et les instruments auxquels elles s\'appliquent, les questions, et le registre des formations sanitaires.' : 'Everything that prepares field work, in one place: periods, the facilities to visit and the instruments they apply to, questions, and the facility register.'}</p>
@@ -17405,6 +17452,112 @@ function xlStack(rows){
 }
 function repWrap(html){ return /b-err/.test(String(html).slice(0, 200)) ? html : repTools() + '<div class="rep-doc">' + html + '</div>'; }
 
+/* =====================================================================
+   MENTOR / EVALUATOR                                               (v5.25.0)
+   Somebody brought in for the technical mentorship and the DQA who is neither
+   district, facility nor ATHECS staff. The administrator opens the instruments
+   (TMS facility mentorship, TMD district checklist, DQA) and picks the
+   facilities; the account sees nothing else. No end date: until removed.
+   ===================================================================== */
+function isMentor(u){ u = u === undefined ? me() : u; return !!u && u.role === 'MENTOR'; }
+function mentorTools(L){ return [['TMS', L ? 'Mentorat technique — FOSA (clinique et finance)' : 'Technical mentorship — facility (clinical and finance)'],
+  ['TMD', L ? 'Checklist district' : 'District checklist'], ['DQA', 'DQA (RDQA)']]; }
+function mentorTool(f){ return dqaIs(f) ? 'DQA' : tmIs(f) ? (tmDist(f) ? 'TMD' : 'TMS') : ''; }
+function mentorMay(f, u){ u = u || me() || {}; const t = mentorTool(f); return !!t && (u.tools || []).includes(t); }
+function mentorToolsTxt(u, L){ const m = Object.fromEntries(mentorTools(L)); return (u.tools || []).map(t => m[t] || t).join(' · ') || (L ? 'aucun outil' : 'no tool'); }
+function viewMentorHome(){
+  const L = LANG === 'fr', u = me() || {};
+  const fs = fmVisible().filter(f => (tmIs(f) || dqaIs(f)) && mentorMay(f, u) && hubLive(f));
+  const ss = (u.sites || []).map(siteById).filter(Boolean);
+  const card = f => { const us = tmUnits(f), done = us.filter(x => ['SUBMITTED', 'APPROVED', 'SIGNED'].includes(fmStatus(fmEntry(f.id, x.id)))).length;
+    return hubCard(dqaIs(f) ? 'DQ' : tmDist(f) ? 'Di' : 'Mt', dqaIs(f) ? 'dqa' : tmDist(f) ? 'dist' : 'clin', esc(f.title),
+      done + ' / ' + us.length + (L ? ' soumis' : ' submitted'), `go('#/fm/${dtaaK(f.id)}')`); };
+  return `<div class="card"><h3 style="margin:0 0 4px">${L ? 'Mentor / évaluateur' : 'Mentor / evaluator'} — ${esc(u.name || '')}</h3>
+      <p class="small muted" style="margin:0">${L ? 'Vos outils : ' : 'Your tools: '}<b>${esc(mentorToolsTxt(u, L))}</b></p>
+      <p class="xs muted" style="margin:4px 0 0">${L ? 'Vos formations sanitaires : ' : 'Your facilities: '}${ss.length ? esc(ss.map(s => s.facility + ' (' + s.district + ')').join(', ')) : (L ? 'aucune pour le moment' : 'none yet')}</p></div>
+    ${fs.length ? `<div class="hub-grid">${fs.map(card).join('')}</div>` : `<div class="card"><p class="muted" style="margin:0">${L
+      ? 'Aucun instrument ouvert pour vous en ce moment. L\'administrateur choisit vos outils et vos formations sanitaires.'
+      : 'No instrument is open for you at the moment. The administrator chooses your tools and facilities.'}</p></div>`}
+    <div class="card"><button class="btn sec" onclick="go('#/reps')">${L ? 'Mes rapports et leurs recommandations' : 'My reports and their recommendations'}</button></div>`;
+}
+/* ------------------------------------------------------------------ the administrator's tab */
+let MNT_ED = null, MNT_NEW = false;   /* {id, tools:[], sites:[]} being edited */
+function plnMentors(L){
+  const K = tmJ, list = (DB.d.users || []).filter(isMentor).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  const row = u => { const st = userStatus(u), ed = MNT_ED && MNT_ED.id === u.id;
+    return `<div class="tm-it"><div class="spread" style="gap:8px;flex-wrap:wrap"><div style="min-width:0"><b>${esc(u.name)}</b>
+        <span class="chip ${st === U_ACTIVE ? 'g' : st === U_PENDING ? 'a' : 'r'}">${esc(st === U_ACTIVE ? (L ? 'Actif' : 'Active') : st === U_PENDING ? (L ? 'En attente' : 'Pending') : st === U_SUSPENDED ? (L ? 'Désactivé' : 'Deactivated') : (L ? 'Refusé' : 'Refused'))}</span>
+        <div class="xs muted">${esc(u.fn || '')}${u.phone ? ' · ' + esc(String(u.phone)) : ''}</div>
+        <div class="xs">${esc(mentorToolsTxt(u, L))} · ${(u.sites || []).length} ${L ? 'formation(s) sanitaire(s)' : 'facilit(ies)'}</div></div>
+      <div class="row" style="gap:6px">${ed ? '' : `<button class="btn sec sm" onclick="mntEdit(${K(u.id)})">✎ ${L ? 'Outils et formations' : 'Tools and facilities'}</button>`}
+        ${st === U_PENDING ? `<button class="btn sm" onclick="mntApprove(${K(u.id)})">✓ ${L ? 'Valider' : 'Approve'}</button><button class="btn sec sm" onclick="rejectUser(${K(u.id)})">${L ? 'Refuser' : 'Refuse'}</button>` : ''}
+        ${st === U_ACTIVE ? `<button class="btn sec sm" onclick="resetPin(${K(u.id)})">🔑 ${L ? 'Code temporaire' : 'Temporary code'}</button><button class="btn sec sm" onclick="suspendUser(${K(u.id)})">${L ? 'Retirer l\'accès' : 'Remove access'}</button>` : ''}
+        ${st === U_SUSPENDED ? `<button class="btn sec sm" onclick="reactivateUser(${K(u.id)})">${L ? 'Réactiver' : 'Reactivate'}</button>` : ''}</div></div>
+      ${ed ? mntEditor(L) : ''}</div>`; };
+  return `<div class="card"><h3 style="margin:0 0 4px">${L ? 'Mentors / évaluateurs' : 'Mentors / evaluators'}</h3>
+      <p class="small muted" style="margin:0 0 8px">${L
+        ? 'Personnes venues seulement pour le mentorat technique et la DQA (ni district, ni formation sanitaire, ni ATHECS). Vous choisissez leurs outils et leurs formations sanitaires ; ils ne voient rien d\'autre. Elles peuvent s\'enrôler elles-mêmes (« Mentor / évaluateur » à l\'entrée de l\'application) ou vous créez le compte ici.'
+        : 'People who come only for the technical mentorship and the DQA (not district, facility or ATHECS staff). You choose their tools and facilities; they see nothing else. They can enrol themselves ("Mentor / evaluator" at the app\'s entrance), or you create the account here.'}</p>
+      ${MNT_NEW ? mntNewForm(L) : `<button class="btn" onclick="MNT_NEW=true;MNT_ED={id:'',tools:['TMS','DQA'],sites:[]};render()">＋ ${L ? 'Créer un compte mentor / évaluateur' : 'Create a mentor / evaluator account'}</button>`}</div>
+    <div class="card">${list.length ? list.map(row).join('') : `<p class="muted" style="margin:0">${L ? 'Aucun compte pour le moment.' : 'No account yet.'}</p>`}</div>`;
+}
+function mntEditor(L){
+  const K = tmJ, all = plnActive().sort((a, b) => (a.district + a.facility).localeCompare(b.district + b.facility)), on = new Set(MNT_ED.sites);
+  const ds = [...new Set(all.map(s => s.district))].sort();
+  return `<div style="margin-top:8px"><b class="small">${L ? 'Outils' : 'Tools'}</b>
+      ${mentorTools(L).map(([k, t]) => `<label class="small" style="display:flex;gap:6px;align-items:center;margin:3px 0"><input type="checkbox" ${MNT_ED.tools.includes(k) ? 'checked' : ''} onchange="mntTool('${k}',this.checked)"> ${t}</label>`).join('')}
+      <b class="small" style="display:block;margin-top:8px">${L ? 'Formations sanitaires' : 'Facilities'} · ${MNT_ED.sites.length}</b>
+      <p class="xs muted" style="margin:2px 0 4px">${L ? 'Ils ne travaillent que sur celles-ci, et seulement si elles sont prévues ce trimestre. La checklist district suit : les districts de ces formations.' : 'They work on these only, and only if planned this quarter. The district checklist follows: the districts of these facilities.'}</p>
+      ${ds.map(dn => { const us = all.filter(s => s.district === dn), n = us.filter(s => on.has(s.id)).length;
+        return `<details class="tm-it" ${n ? 'open' : ''}><summary><b>${esc(dn)}</b> <span class="chip ${n ? 'g' : ''}">${n} / ${us.length}</span></summary>
+          ${us.map(s => `<label class="small" style="display:flex;gap:6px;align-items:center;margin:3px 0"><input type="checkbox" ${on.has(s.id) ? 'checked' : ''} onchange="mntSite(${K(s.id)},this.checked)"> ${esc(s.facility)}</label>`).join('')}</details>`; }).join('')}
+      ${MNT_ED.id ? `<div class="row" style="gap:6px;margin-top:8px"><button class="btn" onclick="mntSave()">${L ? 'Enregistrer' : 'Save'}</button><button class="btn sec" onclick="MNT_ED=null;render()">${L ? 'Annuler' : 'Cancel'}</button></div>` : ''}</div>`;
+}
+function mntNewForm(L){
+  return `<div class="tm-it"><div class="g3"><label class="f"><span>${L ? 'Nom et prénom' : 'Full name'} *</span><input id="mn-name" type="text" data-txt></label>
+      <label class="f"><span>${L ? 'Téléphone' : 'Phone'} *</span><input id="mn-tel" type="tel"></label>
+      <label class="f"><span>${L ? 'Fonction / structure' : 'Function / organisation'}</span><input id="mn-fn" type="text"></label></div>
+    ${mntEditor(L)}
+    <div class="row" style="gap:6px;margin-top:8px"><button class="btn" onclick="mntCreate()">${L ? 'Créer le compte' : 'Create the account'}</button><button class="btn sec" onclick="MNT_NEW=false;MNT_ED=null;render()">${L ? 'Annuler' : 'Cancel'}</button></div>
+    <p class="xs muted" style="margin:6px 0 0">${L ? 'Ensuite : la personne ouvre l\'application ▸ Mentor / évaluateur ▸ « J\'ai déjà un compte », tape ce numéro de téléphone, puis le code temporaire que vous lui donnez (bouton 🔑), et choisit son code PIN.' : 'Then: the person opens the app ▸ Mentor / evaluator ▸ "I already have an account", types this phone number, then the temporary code you give them (🔑 button), and chooses their PIN.'}</p></div>`;
+}
+function mntEdit(id){ const u = DB.d.users.find(x => x.id === id); if(!u) return; MNT_NEW = false; MNT_ED = {id, tools:(u.tools || []).slice(), sites:(u.sites || []).slice()}; render(); }
+function mntTool(k, on){ const s = new Set(MNT_ED.tools); if(on) s.add(k); else s.delete(k); MNT_ED.tools = [...s]; render(); }
+function mntSite(id, on){ const s = new Set(MNT_ED.sites); if(on) s.add(id); else s.delete(id); MNT_ED.sites = [...s]; render(); }
+function mntOk(L){
+  if(!MNT_ED.tools.length) return toast(L ? 'Choisissez au moins un outil' : 'Choose at least one tool', 3000), false;
+  if(!MNT_ED.sites.length) return toast(L ? 'Choisissez au moins une formation sanitaire' : 'Choose at least one facility', 3000), false;
+  return true;
+}
+function mntApply(u){ u.tools = MNT_ED.tools.slice(); u.sites = MNT_ED.sites.slice(); u.siteId = u.sites[0]; u.districts = districtsOfSites(u.sites); }
+function mntSave(){
+  const L = LANG === 'fr', u = DB.d.users.find(x => x.id === (MNT_ED || {}).id); if(!u || (me() || {}).role !== 'ADMIN' || !mntOk(L)) return;
+  mntApply(u); DB.save();
+  if(userStatus(u) === U_PENDING) pushUser(u);
+  else { const byId = (me() || {}).id; queue('scopeSet', {id:u.id, byId, what:'TOOLS', tools:u.tools}); queue('scopeSet', {id:u.id, byId, what:'SITES', scope:u.sites, districts:u.districts}); }
+  audit('MENTOR_SCOPE', 'user', u.name + ' · ' + u.tools.join(',') + ' · ' + u.sites.length);
+  MNT_ED = null; toast('✓ ' + u.name, 2000); render();
+}
+function mntApprove(id){
+  const L = LANG === 'fr', u = DB.d.users.find(x => x.id === id); if(!u || (me() || {}).role !== 'ADMIN') return;
+  if(!MNT_ED || MNT_ED.id !== id) MNT_ED = {id, tools:(u.tools || []).slice(), sites:(u.sites || []).slice()};
+  if(!mntOk(L)) return render();
+  mntApply(u); MNT_ED = null; approveUser(id);
+}
+function mntCreate(){
+  const L = LANG === 'fr', v = k => String(($('#' + k) || {}).value || '').trim();
+  if((me() || {}).role !== 'ADMIN') return;
+  const name = v('mn-name'), tel = v('mn-tel');
+  if(!name || tel.replace(/[^0-9]/g, '').length < 8) return toast(L ? 'Nom et numéro de téléphone complet obligatoires' : 'Name and full phone number are required', 3500);
+  if(!mntOk(L)) return;
+  if(DB.d.users.some(x => normPhone(x.phone) && normPhone(x.phone) === normPhone(tel)))
+    return toast(L ? 'Un compte existe déjà avec ce numéro' : 'An account already exists with this number', 3500);
+  const u = {id:DB.id('U'), name, role:'MENTOR', fn:v('mn-fn') || (L ? 'Mentor / évaluateur' : 'Mentor / evaluator'), phone:tel, email:'',
+    status:U_ACTIVE, active:true, enrolled:Date.now(), approvedBy:(me() || {}).name, approvedAt:Date.now(), pin:''};
+  mntApply(u); DB.d.users.push(u); DB.save(); pushUser(u); audit('MENTOR_CREATE', 'user', name + ' · ' + u.tools.join(','));
+  MNT_NEW = false; MNT_ED = null; toast('✓ ' + name + (L ? ' créé — donnez-lui un code temporaire (🔑)' : ' created — give them a temporary code (🔑)'), 5000); render();
+}
+
 function viewArchives(){
   const L = LANG === 'fr', fs = fmForms().filter(f => !hubLive(f));
   return `<div class="hub"><div class="hub-head"><button class="btn sec sm" onclick="go('#/maint')">‹ Maintenance</button><h2>Archives</h2>
@@ -17416,6 +17569,7 @@ function fmSelf(e){ return !!e && !!e.uid && e.uid === (me() || {}).id; }
 /* ------------------------------------------------------------------ reports */
 function repMayView(f, sid){
   const u = me(); if(!u || !f || !(tmIs(f) || dqaIs(f))) return false;
+  if(isMentor(u)) return fmMayFill(f, sid);
   if(tmDist(f)){ const d = dtaaDistOf(sid); return isDistStaff(u) ? (u.districts || []).includes(d) : isSlot(u) && dtaaMyDistricts().includes(d); }
   if(isDistStaff(u)){ const s = siteById(sid); return !!s && (u.districts || []).includes(s.district); }
   if(isSlot(u)) return siteInScope(sid);
@@ -17605,6 +17759,7 @@ function dtaaMyDistricts(){
   const u = me(); if(!u) return [];
   const all = dtaaAllDistricts();
   if(isDistStaff(u)) return all.filter(d => (u.districts || []).includes(d));
+  if(isMentor(u)) return all.filter(d => (u.sites || []).some(id => (siteById(id) || {}).district === d));
   if(!isSlot(u) && !hasSupHat(u)) return [];
   const ds = myDistricts();
   return ds === null ? all : all.filter(d => ds.includes(d));

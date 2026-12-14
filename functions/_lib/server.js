@@ -212,7 +212,10 @@ var TABS = {
                 staff also carry a district, so guessing from the columns would hand
                 people a supervisor role nobody gave them. The req_* cells hold a
                 PENDING request and nothing else — they can never grant anything. */
-             'dual','req_role','req_scope','req_fn','req_at','req_status','req_note','req_by'],
+             'dual','req_role','req_scope','req_fn','req_at','req_status','req_note','req_by',
+             /* MENTOR / EVALUATOR (v5.25.0): the instruments the administrator opened to the
+                account — TMS facility mentorship, TMD district checklist, DQA */
+             'tools'],
   /* `region` was added on 23 Oct 2026 and every existing row reads 'Ouest'. A blank
      cell also reads 'Ouest', so a facility typed into the workbook by hand is never
      invisible to the region that owns it. Adding the Littoral is then data entry:
@@ -569,6 +572,7 @@ function scopeFor(uid){
        larger half of the privacy problem, and the one nobody could see. */
     out.grade = 'district';
     out.all = !(out.districts.length || out.sites.length);
+    if(role === 'MENTOR'){ out.all = false; out.districts = []; }
   } else if(out.grade === 'national'){
     out.all = true; out.regions = []; out.districts = [];
   } else if(out.grade === 'region'){
@@ -1140,7 +1144,7 @@ function doGet(e){
     var mid = String(p.uid || '');
     /* District staff (role DISTRICT, v5.9.0) fill the district baseline and nothing of
        the mentorship: their district's supervisions and recommendations are not sent. */
-    var distOnly = String((userRow(mid) || {})['role'] || '').toUpperCase() === 'DISTRICT';
+    var distOnly = ['DISTRICT','MENTOR'].indexOf(String((userRow(mid) || {})['role'] || '').toUpperCase()) >= 0;
     out.scope = {grade:sc.grade, regions:sc.regions, districts:sc.districts,
                  all:sc.all, found:sc.found, degraded:sc.degraded, stamp:sc.stamp};
     /* consoles see what the phones in their scope still hold (v5.11.0) */
@@ -1407,7 +1411,7 @@ function doGet(e){
       return {id:u.id, name:u.name, role:u.role, fn:u.fn, matricule:u.matricule,
               idType:u.idType, idLast:u.idLast, phone:u.phone, email:u.email,
               districts:u.districts, sites:u.sites, status:u.status, active:u.active,
-              decisionNote:u.decisionNote, enrolled:u.enrolled, hasPin:u.hasPin};
+              decisionNote:u.decisionNote, enrolled:u.enrolled, hasPin:u.hasPin, tools:u.tools};
     });
     return json(withReset({ok:true, found: out}));
   }
@@ -2024,6 +2028,8 @@ function saveUser(u){
   var lockedRole      = settledNow ? cur['role']      : (u.role || 'SUPERVISOR');
   var lockedDistricts = settledNow ? cur['districts'] : (Array.isArray(u.districts)? u.districts.join(', ') : String(u.districts||''));
   var lockedSites     = settledNow ? cur['sites']     : (Array.isArray(u.sites)? u.sites.join(', ') : String(u.siteId||''));
+  var lockedTools     = settledNow ? (cur['tools'] || '') : (Array.isArray(u.tools)? u.tools.join(', ') : String(u.tools||''));
+  { var ush = sheet('USERS'); if(headerMap(ush)['tools'] === undefined) addMissingColumns(ush, TABS.USERS); }
   if(cur) Object.keys(keepIfBlank).forEach(function(k){
     if(!keepIfBlank[k] && cur[k]) keepIfBlank[k] = cur[k];
   });
@@ -2045,6 +2051,7 @@ function saveUser(u){
     phone:u.phone||'', email:u.email||'',
     districts: lockedDistricts,
     sites: lockedSites,
+    tools: lockedTools,
     status: st,
     active: u.active !== false,
     pin_reset_code: u.pinResetCode || '',
@@ -2184,8 +2191,20 @@ function scopeSet(p){
   if(String(cur['dual']||'').toLowerCase() === 'true')
     return {ok:false, error:'this account carries two roles — use roleGrant, which writes one hat without touching the other'};
 
-  var what = String(p.what||'').toUpperCase();   // DISTRICTS | SITES | ROLE | GRADE
+  var what = String(p.what||'').toUpperCase();   // DISTRICTS | SITES | ROLE | GRADE | TOOLS
   var cells = {};
+  if(String(cur['role']||'').toUpperCase() === 'MENTOR' || what === 'TOOLS'){
+    if(String(by['role']||'').toUpperCase() !== 'ADMIN')
+      return {ok:false, error:'a mentor / evaluator account is set by the administrator only'};
+    if(what === 'TOOLS'){
+      var ok = ['TMS','TMD','DQA'];
+      var tl = (Array.isArray(p.tools) ? p.tools : []).map(function(x){ return String(x).toUpperCase(); })
+                 .filter(function(x){ return ok.indexOf(x) >= 0; });
+      var ush2 = sheet('USERS'); if(headerMap(ush2)['tools'] === undefined) addMissingColumns(ush2, TABS.USERS);
+      narrowWrite(id, {tools: tl.join(', ')});
+      return {ok:true, set:'TOOLS'};
+    }
+  }
   if(what === 'GRADE'){
     /* THE LEVEL, AND THE PLACES THAT GO WITH IT.
        Written together and never separately, because the two halves are only
@@ -2400,6 +2419,7 @@ function userRows(){
          that TAKING a hat away reaches the phones: an absence never travels by itself. */
       dual: map['dual'] !== undefined
             && String(r[map['dual']]).toLowerCase() === 'true',
+      tools: map['tools'] !== undefined ? scopeList(r[map['tools']]) : [],
       req: (map['req_status'] !== undefined && String(r[map['req_status']]||'')) ? {
              role:   String(r[map['req_role']]||''),
              scope:  String(r[map['req_scope']]||'').split(',').map(function(x){return x.trim();}).filter(String),
