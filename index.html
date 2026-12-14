@@ -1136,7 +1136,7 @@ tbody tr:hover{background:var(--brand-tint)}
    NACC powered by ICAP Global Health  © 2025-2026
    ===================================================================== */
 const SHEET_ID = '1tmejPIhf6L2mkL7CkZZ_0Sllcz8-So96Qh4v-SewqAo';
-const APP_VERSION = '5.25.4';
+const APP_VERSION = '5.25.5';
 /* The public dashboard. A separate, online-only page: nothing of it is downloaded
    to a phone. Central level can override this per console in Réglages. */
 /* Relative on purpose. dashboard.html sits beside index.html, so this
@@ -11219,6 +11219,9 @@ function pruneOutOfScope(){
 async function pullData(full, deep){
   const api=DB.d.config.api;
   if(!api || !ONLINE) return {changed:0};
+  /* v5.25.5: a mentor now receives the other mentors' drafts too; those saved before this
+     phone's last pull would never come, so this phone asks once from the beginning */
+  if(isMentor() && !DB.d.config.mentorShare){ deep = true; DB.d.config.mentorShare = 1; }
   const since = deep ? 0 : (DB.d.config.lastData || 0);
   let j;
   try{

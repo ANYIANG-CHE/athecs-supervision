@@ -1144,7 +1144,14 @@ function doGet(e){
     var mid = String(p.uid || '');
     /* District staff (role DISTRICT, v5.9.0) fill the district baseline and nothing of
        the mentorship: their district's supervisions and recommendations are not sent. */
-    var distOnly = ['DISTRICT','MENTOR'].indexOf(String((userRow(mid) || {})['role'] || '').toUpperCase()) >= 0;
+    var myRole = String((userRow(mid) || {})['role'] || '').toUpperCase();
+    var distOnly = ['DISTRICT','MENTOR'].indexOf(myRole) >= 0;
+    /* A mentor / evaluator shares the pages of its facilities with the other mentors
+       working them — drafts included, so two people filling one page online see each
+       other's answers (merge3 keeps both). The district checklist follows the districts
+       of those facilities. Nothing of any other instrument. (v5.25.5) */
+    var mentor = myRole === 'MENTOR', mentorDist = {};
+    if(mentor) sc.sites.forEach(function(id){ var s = siteIndex()[id]; if(s) mentorDist[String(s.district || '')] = 1; });
     out.scope = {grade:sc.grade, regions:sc.regions, districts:sc.districts,
                  all:sc.all, found:sc.found, degraded:sc.degraded, stamp:sc.stamp};
     /* consoles see what the phones in their scope still hold (v5.11.0) */
@@ -1252,6 +1259,12 @@ function doGet(e){
     out.forms.forEach(function(f){ var k = String(((f.layout || {}).kind) || ''); if(k === 'tm' || k === 'dqa') repForms[f.id] = true; });
     out.formEntries = rowsOf('FORM_ENTRIES').filter(function(r){
       if(!(tms(r.updated_at) > since)) return false;
+      if(mentor){
+        if(String(r.filled_uid || '') === mid) return true;
+        if(!repForms[String(r.form_id || '')]) return false;
+        return String(r.site_id || '').indexOf('DIST-') === 0 ? !!mentorDist[String(r.district || '')]
+                                                              : sc.sites.indexOf(String(r.site_id || '')) >= 0;
+      }
       /* district staff receive their district page and, since v6.3.0, the SUBMITTED mentorship
          and DQA pages of their district's facilities (to read the report and follow up the
          recommendations) — never another instrument's pages, never a draft */
