@@ -62,7 +62,9 @@ export async function refresh(db){
   /* in pages: a first load is the whole workbook */
   let after = 0;
   for(;;){
-    const r = await db.prepare('SELECT id, tab, del, data FROM rows WHERE ver > ? AND id > ? ORDER BY id LIMIT 2000').bind(since, after).all();
+    /* live rows only, through their own index: two rows in three are deletion markers,
+       which a fresh copy has nothing to remove from */
+    const r = await db.prepare('SELECT id, tab, del, data FROM rows INDEXED BY rows_live WHERE del = 0 AND id > ? ORDER BY id LIMIT 2000').bind(after).all();
     const list = r.results || [];
     applyRows(list);
     if(list.length < 2000) break;
@@ -259,6 +261,7 @@ export const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS rows (id INTEGER PRIMARY KEY AUTOINCREMENT, tab TEXT NOT NULL, ver INTEGER NOT NULL, del INTEGER NOT NULL DEFAULT 0, data TEXT NOT NULL)",
   "CREATE INDEX IF NOT EXISTS rows_ver ON rows(ver)",
   "CREATE INDEX IF NOT EXISTS tabs_ver ON tabs(ver)",
+  "CREATE INDEX IF NOT EXISTS rows_live ON rows(id) WHERE del = 0",
   "CREATE TABLE IF NOT EXISTS devkeys (uid TEXT NOT NULL, h TEXT NOT NULL, at INTEGER, PRIMARY KEY(uid, h))",
   "CREATE TABLE IF NOT EXISTS files (id TEXT PRIMARY KEY, name TEXT, mime TEXT, data TEXT, at INTEGER)"
 ];
