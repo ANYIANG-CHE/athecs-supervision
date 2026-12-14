@@ -1136,7 +1136,7 @@ tbody tr:hover{background:var(--brand-tint)}
    NACC powered by ICAP Global Health  © 2025-2026
    ===================================================================== */
 const SHEET_ID = '1tmejPIhf6L2mkL7CkZZ_0Sllcz8-So96Qh4v-SewqAo';
-const APP_VERSION = '5.25.1';
+const APP_VERSION = '5.25.2';
 /* The public dashboard. A separate, online-only page: nothing of it is downloaded
    to a phone. Central level can override this per console in Réglages. */
 /* Relative on purpose. dashboard.html sits beside index.html, so this
@@ -2988,13 +2988,49 @@ function restorePlace(p){
   }
   VIEW_KEY = viewKey();
 }
+/* WHAT IS BEING TYPED SURVIVES A REPAINT.                          (v5.25.2)
+   A box is only stored when it is left (onchange), and some are only read when a
+   button is pressed. Any repaint in between — a tick elsewhere on the form, a sync
+   finishing in the background — rebuilt the screen from stored data and the name
+   being typed vanished. Before repainting the same screen, every text box whose
+   content differs from what was drawn is noted; after, it is put back wherever the
+   stored value has not changed meanwhile, and the box being typed in keeps focus.
+   A restored box with an onchange still owes its change: it is sent when left. */
+function typedKey(el, seen){
+  const k = el.id ? '#' + el.id : el.tagName + '|' + (el.getAttribute('name') || '') + '|' + (el.getAttribute('onchange') || '')
+          + '|' + (el.getAttribute('oninput') || '') + '|' + (el.getAttribute('placeholder') || '');
+  seen[k] = (seen[k] || 0) + 1; return k + '|' + seen[k];
+}
+const TYPED_SEL = 'input:not([type]),input[type=text],input[type=tel],input[type=email],input[type=number],input[type=search],input[type=date],textarea';
+function keepTyped(app){
+  const out = {}, seen = {}, act = document.activeElement;
+  app.querySelectorAll(TYPED_SEL).forEach(el => { const k = typedKey(el, seen);
+    if(el._committed) return;   /* its own onchange has just run: what it stored (or refused) is the truth */
+    if(el.value !== el.defaultValue) out[k] = {v:el.value, d:el.defaultValue, f:el === act, s:el.selectionStart, e:el.selectionEnd};
+    else if(el === act) out[k] = {f:true, s:el.selectionStart, e:el.selectionEnd}; });
+  return out;
+}
+function putTyped(app, kept){
+  const seen = {};
+  app.querySelectorAll(TYPED_SEL).forEach(el => { const k = typedKey(el, seen), o = kept[k]; if(!o) return;
+    if(o.v !== undefined && el.defaultValue === o.d && !el.disabled){
+      el.value = o.v;
+      if(o.f && el.hasAttribute('onchange'))
+        el.addEventListener('blur', () => { if(el.isConnected && el.value !== el.defaultValue) el.dispatchEvent(new Event('change', {bubbles:true})); }, {once:true});
+    }
+    if(o.f && !el.id){ try{ el.focus({preventScroll:true}); if(o.s != null) el.setSelectionRange(o.s, o.e); }catch(e){} }
+  });
+}
+document.addEventListener('change', ev => { if(ev.target) ev.target._committed = true; }, true);
 function paint(html, key, r){
   const p = keepPlace();
   /* The boot placeholder is now real markup in index.html, so the watchdog
      can tell "still opening" from "opened". Painting is what clears it. */
   const app = $('#app');
   if(app && app.hasAttribute('data-boot')) app.removeAttribute('data-boot');
+  const typed = p.same && app ? keepTyped(app) : null;
   app.innerHTML = shell(html, key);
+  if(typed) try{ putTyped(app, typed); }catch(e){}
   restorePlace(p);
   if(document.querySelector('.rep-doc')) try{ repFit(); }catch(e){}
   if(typeof afterRender==='function') afterRender(r, p.same);
