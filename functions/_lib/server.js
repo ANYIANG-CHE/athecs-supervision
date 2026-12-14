@@ -2248,9 +2248,16 @@ function scopeSet(p){
       cells['districts'] = Array.isArray(p.districts) ? p.districts.join(', ') : String(p.districts||'');
   } else if(what === 'ROLE'){
     var r = String(p.role||'').toUpperCase();
-    if(['SUPERVISOR','SITE','VIEWER'].indexOf(r) < 0)
+    if(['SUPERVISOR','SITE','VIEWER','MENTOR'].indexOf(r) < 0)
       return {ok:false, error:'a privileged role is never given here — it is a slot, assigned by code'};
+    if(r === 'MENTOR' && String(by['role']||'').toUpperCase() !== 'ADMIN')
+      return {ok:false, error:'a mentor / evaluator account is set by the administrator only'};
     cells['role'] = r;
+    /* a supervisor becoming a mentor keeps no district scope: the administrator's facilities place it */
+    if(r === 'MENTOR'){ cells['districts'] = ''; if(p.sites !== undefined) cells['sites'] = (Array.isArray(p.sites) ? p.sites : []).join(', ');
+      if(p.tools !== undefined){ var ush3 = sheet('USERS'); if(headerMap(ush3)['tools'] === undefined) addMissingColumns(ush3, TABS.USERS);
+        cells['tools'] = (Array.isArray(p.tools) ? p.tools : []).map(function(x){ return String(x).toUpperCase(); })
+          .filter(function(x){ return ['TMS','TMD','DQA'].indexOf(x) >= 0; }).join(', '); } }
   } else {
     return {ok:false, error:'say what is being changed: GRADE, DISTRICTS, SITES or ROLE'};
   }
