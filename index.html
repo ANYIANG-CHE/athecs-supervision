@@ -1136,7 +1136,7 @@ tbody tr:hover{background:var(--brand-tint)}
    NACC powered by ICAP Global Health  © 2025-2026
    ===================================================================== */
 const SHEET_ID = '1tmejPIhf6L2mkL7CkZZ_0Sllcz8-So96Qh4v-SewqAo';
-const APP_VERSION = '5.25.6';
+const APP_VERSION = '5.26.0';
 /* The public dashboard. A separate, online-only page: nothing of it is downloaded
    to a phone. Central level can override this per console in Réglages. */
 /* Relative on purpose. dashboard.html sits beside index.html, so this
@@ -3107,6 +3107,7 @@ function render(){
     if(r[0]==='rep') return paint(repWrap(viewRep(r[1], r[2])), 'home', r);
     const fx = fmForms().filter(x => x.id === r[1])[0];
     if(r[0]==='dqar' && fx && fmMayFill(fx, r[2])) return paint(repWrap(viewDqaReport(r[1], r[2])), 'home', r);
+    if(r[0]==='tmr' && fx && fmMayFill(fx, r[2])) return paint(repWrap(viewTmReport(r[1], r[2])), 'home', r);
     if(r[0]==='fm' && fx && fmMayFill(fx)){
       if(r[2] && fmMayFill(fx, r[2])) return paint(viewFormFill(r[1], r[2]), 'home', r);
       FM_PICK = r[1]; return paint(viewForms(), 'home', r);
@@ -3161,6 +3162,7 @@ function render(){
     case 'tmplan': html = viewTmPlan(r[1]); key='maint'; break;
     case 'plan': html = (me() || {}).role === 'ADMIN' ? viewPlan(r[1]) : viewHome(); key='maint'; break;
     case 'dqar': html = repWrap(viewDqaReport(r[1], r[2])); key='sup'; break;
+    case 'tmr':  html = repWrap(viewTmReport(r[1], r[2])); key='sup'; break;
     case 'req':  html = (r[1] ? '' : reqInst()) + viewReq(r[1]); key='req'; break;
     case 'reps': html = viewReps(); key='sup'; break;
     case 'rep':  html = repWrap(viewRep(r[1], r[2])); key='sup'; break;
@@ -15571,7 +15573,8 @@ function viewTmFill0(formId, sid){
     ${dist ? '' : `<div class="tm-part">${[['clin', L ? '🩺 Clinique' : '🩺 Clinical'], ['fin', '💰 Finance'], ['', L ? 'Tout' : 'All']].map(o =>
       `<button class="btn sm ${part === o[0] ? '' : 'sec'}" onclick="TM_PART='${o[0]}';render()">${o[1]}</button>`).join('')}</div>`}
     <div class="row" style="margin-top:8px;gap:6px;align-items:center">${fmChip(st)}
-      <span class="chip ${band.c}" style="font-size:1rem">${tmPctTxt(sc.all)}</span><span class="small">${esc(band.t)}</span></div>
+      <span class="chip ${band.c}" style="font-size:1rem">${tmPctTxt(sc.all)}</span><span class="small">${esc(band.t)}</span>
+      ${fmEntry(formId, sid) ? `<button class="btn sec sm" onclick="go('#/tmr/${dtaaK(formId)}/${dtaaK(sid)}')">📄 ${dist ? (L ? 'Rapport' : 'Report') : (L ? 'Rapport du site' : 'Site report')}</button>` : ''}</div>
     <div style="margin-top:6px">${cats}</div>
     <div class="fmbar" style="margin:10px 0 2px"><i style="width:${sc.total ? Math.round(sc.done / sc.total * 100) : 0}%"></i></div>
     <div class="xs muted">${sc.done} / ${sc.total} ${L ? 'questions renseignées' : 'questions answered'} · <b>${sc.na}</b> N/A · ${sc.done - sc.na} ${L ? 'évaluées' : 'evaluated'}
@@ -16619,6 +16622,96 @@ function dqaRadar(f, sc){
     g += `<text x="${x}" y="${y + 4}" text-anchor="${an}" font-size="11" fill="currentColor">${esc(s.k)} ${dqaS3Txt((sc.area[s.k] || {}).all)}</text>`; });
   const key = DQA_SVC.map(([sv], i) => `<rect x="${8 + i * 92}" y="${H - 14}" width="10" height="10" fill="${col[sv]}"/><text x="${22 + i * 92}" y="${H - 5}" font-size="10" fill="currentColor">${sv}</text>`).join('');
   return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:420px;display:block;margin:0 auto" role="img" aria-label="Data management system by area and service">${g}${key}</svg>`;
+}
+/* =====================================================================
+   MENTORSHIP SITE REPORT                                            (v5.26.0)
+   The same logic and layout as the RDQA site report: a heading table, the
+   overall result, every question as answered, SWOT, what was done on site,
+   the follow-up of the previous visit and the action plan. One page per
+   facility (or per district for the district checklist), printable.
+   ===================================================================== */
+function tmPrev(f, sid){
+  const k = ((f.layout || {}).period || {}).key || '', dist = tmDist(f);
+  return fmForms().filter(x => tmIs(x) && tmDist(x) === dist && String(((x.layout || {}).period || {}).key || '') < k)
+    .sort((a, b) => String(b.layout.period.key).localeCompare(String(a.layout.period.key)))
+    .map(x => ({f:x, e:fmEntry(x.id, sid)})).filter(x => x.e && ['SUBMITTED', 'APPROVED', 'SIGNED'].includes(fmStatus(x.e)))[0] || null;
+}
+function tmRadar(f, sc){
+  const secs = (f.layout.sections || []).filter(s => sc.sec[s.k] != null), n = secs.length;
+  if(n < 3) return '';
+  const W = 340, H = 240, cx = W / 2, cy = H / 2, R = 80;
+  const pt = (i, r) => { const a = -Math.PI / 2 + i * 2 * Math.PI / n; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; };
+  let g = '';
+  [50, 75, 100].forEach(k => { g += `<polygon points="${secs.map((_, i) => pt(i, R * k / 100).join(',')).join(' ')}" fill="none" stroke="#C3CDDA"/>`; });
+  secs.forEach((_, i) => { const [x, y] = pt(i, R); g += `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="#C3CDDA"/>`; });
+  g += `<polygon points="${secs.map((s, i) => pt(i, R * (sc.sec[s.k] || 0) / 100).join(',')).join(' ')}" fill="#1B6EC2" fill-opacity=".15" stroke="#1B6EC2" stroke-width="2"/>`;
+  secs.forEach((s, i) => { const [x, y] = pt(i, R + 14); const an = Math.abs(x - cx) < 6 ? 'middle' : x > cx ? 'start' : 'end';
+    g += `<text x="${x}" y="${y + 4}" text-anchor="${an}" font-size="11" fill="currentColor">${esc(s.k)} ${tmPctTxt(sc.sec[s.k])}</text>`; });
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:420px;display:block;margin:0 auto" role="img" aria-label="Score by section">${g}</svg>`;
+}
+function tmAnsTxt(it, e, L){
+  if(it.t === 'derived'){ const r = tmDerived(it, (e || {}).data); return r.n + (r.d == null ? '' : ' / ' + r.d); }
+  const a = tmA(e, it.id);
+  if(a.na) return 'N/A';
+  if(tmBlank(a.n)) return '—';
+  if(it.t === 'yn') return Number(a.n) ? (L ? 'Oui' : 'Yes') : (L ? 'Non' : 'No');
+  if(it.t === 'count') return String(a.n);
+  return a.n + ' / ' + (tmBlank(a.d) ? '—' : a.d);
+}
+function viewTmReport(formId, sid, noBack){
+  const L = LANG === 'fr', f = tmForm(formId), e = fmEntry(formId, sid), dist = tmDist(f);
+  const s = dist ? {district:dtaaDistOf(sid), facility:'', region:''} : (DB.d.sites || []).filter(x => x.id === sid)[0];
+  if(!f || !s || !e) return '<div class="banner b-err">' + (L ? 'Rien à afficher.' : 'Nothing to show.') + '</div>';
+  const d = e.data || {}, hd = d.hd || {}, sc = tmScores(f, e), band = tmBand(sc.all, L), months = tmMonths(f);
+  const chip = p => `<span class="chip ${tmBand(p, L).c}">${tmPctTxt(p)}</span>`;
+  const secs = (f.layout.sections || []).filter(x => (x.items || []).some(it => !it.retired));
+  const stl = x => ({ONGOING:L ? 'En cours' : 'Ongoing', RESOLVED:L ? 'Résolu' : 'Resolved'})[x] || (L ? 'Non résolu' : 'Unresolved');
+  const detail = secs.map(sec => { let sub = '';
+    const rows = (sec.items || []).filter(it => !it.retired).map(it => { const a = tmA(e, it.id), p = tmPct(it, e);
+      const head = it.sub && it.sub !== sub ? `<tr><td colspan="6"><b>${esc(it.sub)}</b></td></tr>` : ''; sub = it.sub || sub;
+      return head + `<tr${a.na ? ' class="muted"' : ''}><td><b>${esc(it.id)}</b></td><td class="xs">${esc(tmQ(f, it.q))}</td><td class="xs">${esc(it.cat || '')}</td>
+        <td class="num">${esc(tmAnsTxt(it, e, L))}</td><td class="num">${it.t === 'count' || it.count ? '<span class="xs muted">' + (L ? 'non noté' : 'not scored') + '</span>' : p == null ? '—' : chip(p)}</td><td class="xs">${esc(a.c || '')}</td></tr>`; }).join('');
+    return `<h4 style="margin:12px 0 4px">${esc(sec.fr)} ${chip(sc.sec[sec.k])}</h4>
+      <div class="tw"><table class="small"><thead><tr><th>N°</th><th>${L ? 'Élément évalué' : 'Item assessed'}</th><th>${L ? 'Domaine' : 'Area'}</th><th>${L ? 'Réponse' : 'Answer'}</th><th>Score</th><th>${L ? 'Commentaire' : 'Comment'}</th></tr></thead><tbody>${rows}</tbody></table></div>`; }).join('');
+  const areas = dist ? ((d.areas || []).filter(r => String(r.nm || '').trim())) : [];
+  const t = dist ? tmAreaSum(d) : null;
+  const prev = tmPrev(f, sid), prevRows = prev ? recRows(prev.f, prev.e) : [];
+  const rows = recRows(f, e);
+  const sw = k => esc(hd['sw' + k] || '—').replace(/\n/g, '<br>');
+  return `${noBack ? '' : `<div class="card noprint"><button class="btn sec sm" onclick="go('#/fm/${dtaaK(formId)}/${dtaaK(sid)}')">‹ ${L ? 'Retour à la page' : 'Back to the page'}</button></div>`}
+  <div class="card rep-head"><h2 style="margin:0 0 4px">${dist ? (L ? 'Mentorat technique — checklist district — rapport' : 'Technical mentorship — district checklist — report')
+      : (L ? 'Mentorat technique — rapport du site' : 'Technical mentorship — site report')}</h2>
+    <table class="small"><tbody>
+      <tr><td><b>1. ${L ? 'Région' : 'Region'}</b></td><td>${esc(s.region || 'Ouest')}</td><td><b>4. ${L ? 'Mentor(s)' : 'Mentor(s)'}</b></td><td>${esc(hd.team || '')}</td></tr>
+      <tr><td><b>2. ${L ? 'District de santé' : 'Health district'}</b></td><td>${esc(s.district)}</td><td><b>5. ${dist ? (L ? 'ECD présents' : 'District team present') : (L ? 'Personnes rencontrées' : 'People met')}</b></td><td>${esc(hd.met || '')}</td></tr>
+      <tr><td><b>3. ${dist ? (L ? 'Niveau' : 'Level') : (L ? 'Formation sanitaire' : 'Facility')}</b></td><td>${esc(dist ? 'District' : s.facility)}</td><td><b>6. ${L ? 'Période' : 'Period'}</b></td><td>${esc(months.join(', '))}</td></tr>
+      <tr><td><b>7. ${L ? 'Date de la visite' : 'Visit date'}</b></td><td>${esc(hd.date || '')}</td><td><b>8. ${L ? 'Instrument' : 'Instrument'}</b></td><td>${esc(f.title || '')}</td></tr></tbody></table>
+    <div class="xs muted" style="margin-top:4px">${fmChip(fmStatus(e))} ${esc(e.by || '')}${e.approvedBy ? ' · ' + (L ? 'approuvé par ' : 'approved by ') + esc(e.approvedBy) : ''}</div></div>
+  <div class="card"><h3 style="margin:0 0 6px">${L ? 'Section 1 : Résultat global' : 'Section 1: Overall result'}</h3>
+    <div class="row" style="gap:8px;align-items:center"><span class="chip ${band.c}" style="font-size:1.1rem">${tmPctTxt(sc.all)}</span><b class="small">${esc(band.t)}</b></div>
+    <div class="xs muted" style="margin:4px 0 8px">${sc.total} ${L ? 'éléments' : 'items'} · ${sc.done - sc.na} ${L ? 'évalués' : 'evaluated'} · <b>${sc.na}</b> N/A (${L ? 'hors du score' : 'left out of the score'}) ·
+      ${L ? '< 50 % remédiation urgente · 50–74 % remédiation nécessaire · 75–94 % mentorat continu · ≥ 95 % maintenir' : '< 50% urgent remediation · 50–74% remediation needed · 75–94% continuous mentorship · ≥ 95% sustain'}</div>
+    <div class="g2" style="align-items:center">${tmRadar(f, sc)}
+      <table class="small"><thead><tr><th>${L ? 'Section' : 'Section'}</th><th>Score</th></tr></thead><tbody>
+        ${secs.map(x => `<tr><td>${esc(x.fr)}</td><td class="num">${chip(sc.sec[x.k])}</td></tr>`).join('')}
+        ${Object.keys(sc.cat).map(c => `<tr><td><i>${esc(c)}</i></td><td class="num">${chip(sc.cat[c])}</td></tr>`).join('')}
+        <tr><td><b>${L ? 'Global' : 'Overall'}</b></td><td class="num"><b>${tmPctTxt(sc.all)}</b></td></tr></tbody></table></div></div>
+  <div class="card"><h3 style="margin:0 0 6px">${L ? 'Section 2 : Résultats détaillés' : 'Section 2: Detailed results'}</h3>${detail}
+    ${dist && areas.length ? `<h4 style="margin:12px 0 4px">${L ? 'Détail par aire de santé' : 'By health area'}</h4>
+      <div class="tw"><table class="small"><thead><tr><th>${L ? 'Aire de santé' : 'Health area'}</th><th>${L ? 'Activités' : 'Activities'}</th><th>${L ? 'À rechercher' : 'To find'}</th><th>${L ? 'Retrouvés' : 'Found'}</th><th>${L ? 'Dépistés' : 'Tested'}</th><th>${L ? 'Positifs' : 'Positive'}</th><th>${L ? 'Sous TARV' : 'On ART'}</th></tr></thead><tbody>
+      ${areas.map(r => `<tr><td>${esc(r.nm)}</td><td class="num">${esc(r.act == null ? '' : r.act)}</td>${['tg', 'fd', 'ts', 'ps', 'art'].map(k => `<td class="num">${esc(r[k] == null ? '' : r[k])}</td>`).join('')}</tr>`).join('')}
+      <tr><td><b>Total</b></td><td class="num"><b>${t.act} / ${t.listed}</b></td>${['tg', 'fd', 'ts', 'ps', 'art'].map(k => `<td class="num"><b>${t[k]}</b></td>`).join('')}</tr></tbody></table></div>` : ''}</div>
+  <div class="card"><h3 style="margin:0 0 6px">${L ? 'Section 3 : Analyse SWOT' : 'Section 3: SWOT analysis'}</h3>
+    <div class="tw"><table class="small"><tbody>
+      <tr><td style="width:50%"><b>${L ? 'Forces' : 'Strengths'}</b><br>${sw('s')}</td><td><b>${L ? 'Faiblesses' : 'Weaknesses'}</b><br>${sw('w')}</td></tr>
+      <tr><td><b>${L ? 'Opportunités' : 'Opportunities'}</b><br>${sw('o')}</td><td><b>${L ? 'Menaces / défis' : 'Challenges'}</b><br>${sw('t')}</td></tr></tbody></table></div></div>
+  <div class="card"><h3 style="margin:0 0 6px">${L ? 'Section 4 : Actions menées sur site' : 'Section 4: Actions taken on site'}</h3><p class="small" style="margin:0">${esc(hd.onsite || '—').replace(/\n/g, '<br>')}</p></div>
+  <div class="card"><h3 style="margin:0 0 6px">${L ? 'Section 5 : Recommandations et plan d\'action' : 'Section 5: Recommendations and action plan'}</h3>
+    ${prevRows.length ? `<h4 style="margin:0 0 4px">${L ? 'Suivi de la visite précédente' : 'Follow-up of the previous visit'} (${esc(((prev.f.layout || {}).period || {}).key || '')})</h4>
+      <div class="tw"><table class="small"><thead><tr><th>N°</th><th>${L ? 'Recommandation' : 'Recommendation'}</th><th>${L ? 'Responsable' : 'Responsible'}</th><th>${L ? 'Délai' : 'Deadline'}</th><th>${L ? 'Suivi' : 'Follow-up'}</th></tr></thead><tbody>
+      ${prevRows.map(r => `<tr><td>${esc(r[0])}</td><td>${esc(r[6] || r[4] || '')}</td><td>${esc(r[7])}</td><td>${esc(r[8])}</td><td>${esc(r[9])}</td></tr>`).join('')}</tbody></table></div>` : ''}
+    <div class="tw" style="margin-top:6px"><table class="small"><thead><tr><th>N°</th><th>${L ? 'Constat (score)' : 'Finding (score)'}</th><th>${L ? 'Cause racine' : 'Root cause'}</th><th>${L ? 'Action menée sur site' : 'Action on site'}</th><th>${L ? 'Recommandation' : 'Recommendation'}</th><th>${L ? 'Responsable' : 'Responsible'}</th><th>${L ? 'Délai' : 'Deadline'}</th><th>${L ? 'Suivi' : 'Follow-up'}</th></tr></thead><tbody>
+      ${rows.map(r => `<tr><td>${esc(r[0])}</td><td class="xs">${esc(r[2] || r[1])}${r[3] ? ' <b>' + esc(r[3]) + '</b>' : ''}</td><td class="xs">${esc(r[4])}</td><td class="xs">${esc(r[5])}</td><td><b>${esc(r[6])}</b></td><td class="xs">${esc(r[7])}</td><td class="xs">${esc(r[8])}</td><td class="xs">${esc(r[9])}</td></tr>`).join('') || `<tr><td colspan="8" class="muted">—</td></tr>`}</tbody></table></div></div>`;
 }
 function viewDqaReport(formId, sid){
   const L = LANG === 'fr', f = tmForm(formId), s = (DB.d.sites || []).filter(x => x.id === sid)[0];
@@ -17719,19 +17812,9 @@ function viewRep(formId, sid){
   if(!f || !e || !repMayView(f, sid)) return `<div class="banner b-err">${L ? 'Ce rapport n\'est pas dans votre périmètre.' : 'This report is not in your scope.'}</div>`;
   const back = `<button class="btn sec sm" onclick="go('#/reps')">‹ ${L ? 'Rapports' : 'Reports'}</button>`;
   if(dqaIs(f)) return `<div class="card">${back}</div>` + viewDqaReport(formId, sid);
-  const s = repUnit(f, sid), sc = tmScores(f, e), band = tmBand(sc.all, L), hd = (e.data || {}).hd || {};
-  const secs = (f.layout.sections || []).filter(x => (x.items || []).some(it => !it.retired));
-  return `<div class="card">${back}
-    <h2 style="margin:8px 0 2px">${esc(f.title || '')}</h2>
-    <div class="small muted">${esc(s.district)}${s.facility ? ' · <b>' + esc(s.facility) + '</b>' : ''} · ${esc(tmMonths(f).join(', '))}</div>
-    <div class="row" style="margin-top:8px;gap:6px;align-items:center">${fmChip(fmStatus(e))}<span class="chip ${band.c}" style="font-size:1rem">${tmPctTxt(sc.all)}</span><span class="small">${esc(band.t)}</span></div>
-    <div class="small" style="margin-top:6px">${hd.date ? (L ? 'Visite du ' : 'Visit on ') + esc(hd.date) : ''}${hd.team ? ' · ' + esc(hd.team) : ''}</div>
-    <div class="xs muted" style="margin-top:4px">${sc.total} ${L ? 'éléments' : 'items'} · ${sc.done - sc.na} ${L ? 'évalués' : 'evaluated'} · <b>${sc.na}</b> N/A (${L ? 'non évaluables, hors du score' : 'cannot be evaluated, left out of the score'})</div></div>
-  <div class="card"><h3 style="margin:0 0 6px">${L ? 'Scores par section' : 'Scores by section'}</h3><table class="small"><tbody>${secs.map(x =>
-    `<tr><td>${esc(x.fr)}</td><td class="num"><span class="chip ${tmBand(sc.sec[x.k], L).c}">${tmPctTxt(sc.sec[x.k])}</span></td></tr>`).join('')}</tbody></table></div>
-  ${['s', 'w', 'o', 't'].some(k => hd['sw' + k]) ? `<div class="card"><h3 style="margin:0 0 6px">SWOT</h3><div class="g2">${['s', 'w', 'o', 't'].map(k => `<div><b class="small">${
-    ({s:L ? 'Forces' : 'Strengths', w:L ? 'Faiblesses' : 'Weaknesses', o:L ? 'Opportunités' : 'Opportunities', t:L ? 'Menaces / défis' : 'Challenges'})[k]}</b><div class="small">${esc(hd['sw' + k] || '—')}</div></div>`).join('')}</div></div>` : ''}
-  ${recFollow(f, e, L ? 'Recommandations et suivi' : 'Recommendations and follow-up')}`;
+  return `<div class="card noprint">${back}</div>`
+    + viewTmReport(formId, sid, true)
+    + `<div class="noprint">${recFollow(f, e, L ? 'Suivi des recommandations' : 'Follow-up of the recommendations')}</div>`;
 }
 
 /* ------------------------------------------------------------------ follow-up */
