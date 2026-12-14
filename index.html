@@ -1136,7 +1136,7 @@ tbody tr:hover{background:var(--brand-tint)}
    NACC powered by ICAP Global Health  © 2025-2026
    ===================================================================== */
 const SHEET_ID = '1tmejPIhf6L2mkL7CkZZ_0Sllcz8-So96Qh4v-SewqAo';
-const APP_VERSION = '5.25.5';
+const APP_VERSION = '5.25.6';
 /* The public dashboard. A separate, online-only page: nothing of it is downloaded
    to a phone. Central level can override this per console in Réglages. */
 /* Relative on purpose. dashboard.html sits beside index.html, so this
@@ -11755,6 +11755,27 @@ function autoPushDrafts(){
   return n;
 }
 
+/* A PAGE BEING FILLED IS SEEN BY THE OTHERS ON THE SAME SITE.          (v5.25.6)
+   Mentorship, DQA and district-checklist pages only left the phone on "Save draft",
+   so whoever else worked the same facility saw nothing until then. A draft with
+   unsent answers now goes up quietly each round, like a supervision draft does; the
+   server merges it question by question with what the others saved (merge3), and
+   their answers come back on the next pull. */
+function autoPushPages(){
+  const u = me(); if(!u || !ONLINE || !DB.d.config.api) return 0;
+  let n = 0;
+  (DB.d.formEntries || []).forEach(e => {
+    if(!e || !e.dirty || e.status !== 'DRAFT') return;
+    if((Number(e.typed) || 0) <= (Number(e.autoAt) || 0)) return;
+    if((DB.d.outbox || []).some(o => o.kind === 'formEntry' && o.payload && o.payload.id === e.id)) return;
+    const f = fmForms().filter(x => x.id === e.formId)[0];
+    if(!f || !(tmIs(f) || dqaIs(f) || dtaaIs(f)) || !fmMayFill(f, e.siteId)) return;
+    e.autoAt = Number(e.typed) || Date.now();
+    if(dtaaIs(f)) dtaaSave(e.formId, e.siteId, 'DRAFT', true); else fmSave(e.formId, e.siteId, 'DRAFT', true);
+    n++;
+  });
+  return n;
+}
 let ADMIN_TICK=0;
 var ROUND_BUSY=false;   /* a background round is still waiting for the server */
 /* Coming back to the app must not mean waiting out the rest of the 25 seconds. */
@@ -11793,6 +11814,7 @@ setInterval(()=>{
   const jobs = [];
   jobs.push(pullRemote());
   autoPushDrafts();
+  try{ autoPushPages(); }catch(e){}
   publishQuestionnaire();
   if(DB.d.outbox.length) jobs.push(syncNow(true));
   const u=me();
