@@ -1140,7 +1140,7 @@ tbody tr:hover{background:var(--brand-tint)}
    NACC powered by ICAP Global Health  © 2025-2026
    ===================================================================== */
 const SHEET_ID = '1tmejPIhf6L2mkL7CkZZ_0Sllcz8-So96Qh4v-SewqAo';
-const APP_VERSION = '5.26.3';
+const APP_VERSION = '5.27.0';
 /* The public dashboard. A separate, online-only page: nothing of it is downloaded
    to a phone. Central level can override this per console in Réglages. */
 /* Relative on purpose. dashboard.html sits beside index.html, so this
@@ -16022,7 +16022,9 @@ const DQA_REGS = ['Registre assurance qualité', 'Registre Index Case Testing', 
   'Registre CV', 'Registre de CV élevée', 'Fiche de synthèse de PTME', 'RMA'].map((l, i) => ({id:'G' + (i + 1), l}));
 /* what is wrong with figures that cannot both be right: the first may not exceed the second */
 const DQA_COH = [['HTS_POS', 'HTS_TST'], ['HTS_INDEX_POS', 'HTS_INDEX'], ['PMTCT_NVP', 'PMTCT_COH_I'], ['PMTCT_STAT_N', 'PMTCT_STAT_D'], ['PMTCT_STAT_POS_NEW', 'PMTCT_STAT_N'], ['PMTCT_HEI_POS_2M', 'PMTCT_EID_2M'],
-  ['PMTCT_HEI_POS_12M', 'PMTCT_EID_12M'], ['TB_STAT_N', 'TB_STAT_D'], ['TX_TB_CONF', 'TX_TB_D'], ['TX_TB_N', 'TX_TB_CONF'], ['TB_PREV_N', 'TB_PREV_D']];
+  ['PMTCT_HEI_POS_12M', 'PMTCT_EID_12M'], ['TB_STAT_N', 'TB_STAT_D'], ['TX_TB_CONF', 'TX_TB_D'], ['TX_TB_N', 'TX_TB_CONF'], ['TB_PREV_N', 'TB_PREV_D'], ['FILE_ACTIVE', 'TX_CURR']];
+/* The active file, verified on its own; TX_CURR stays active file + one month absent. (v5.27.0) */
+const DQA_FA = {id:'FILE_ACTIVE', g:'UPEC', l:'File active du dernier mois de la période (sans les absents d\'un mois)', age:true, stock:true};
 var DQA_SEED = {
   vf:{ok:[95, 105], warn:[90, 110]},
   sections:[
@@ -16078,6 +16080,7 @@ var DQA_SEED = {
     {id:'PrEP_NEW', g:'PREV', l:'PrEP_NEW : nombre de personnes ayant initié la PrEP au cours du mois'},
     {id:'PrEP_CT', g:'PREV', l:'PrEP_CT : nombre de personnes déjà sous PrEP revenues pour au moins une visite de suivi au cours du mois'},
     {id:'TX_NEW', g:'UPEC', l:'Nombre total de nouvelles PVVIH mises sous ARV au cours du mois', age:true},
+    DQA_FA,
     {id:'TX_CURR', g:'UPEC', l:'TX_CURR du dernier mois de la période = file active du mois + absents d\'un mois', age:true, stock:true, parts:true},
     {id:'TX_TB_D', g:'UPEC', l:'Patients dépistés (screenés) TB+ à la FOSA (mois 1 à mois 3)', per:true, src:['MOH', 'DAMA']},
     {id:'TX_TB_CONF', g:'UPEC', l:'Patients confirmés TB+ à la FOSA (mois 1 à mois 3)', per:true, src:['MOH', 'DAMA']},
@@ -16379,6 +16382,138 @@ function dqaPlan(formId, sid, i, k, val){
   DB.save(); render();
 }
 
+/* =====================================================================
+   DAMA ONLINE — THE ADMINISTRATOR UPLOADS, THE DQA FILLS ITSELF       (v5.27.0)
+   The "Dama online 3 95s" workbook: one sheet per month (named after it), one row
+   per facility, each indicator 5 columns (<15 M, F, 15+ M, F, T). Its figures are
+   attached to the quarter's DQA (layout.dama), so they reach every phone with the
+   form, offline included. A DQA page then fills its EMPTY DAMA cells once per
+   upload; whatever somebody typed stays. TX_CURR is never DAMA's own column: it is
+   active file + one month absent, the DQA's rule.
+   ===================================================================== */
+/* name in the workbook (letters and digits only, accents dropped: the export garbles them) → site */
+/* shortcut: the 28 West DAMA sites; a new facility needs a line here (it is listed as unmatched until then). */
+const DAMA_SITES = {"hpitaladlucembankabafang":"S002","hpitaldedistrictdebafang":"S003","hpitaldedistrictdebandjoun":"S014","hpitaleecmbouo":"S015","hpitaldedistrictdebangangt":"S020","hpitaleecbangoua":"S021","hpitaldedistrictdebangourain":"S024","hpitalrgionalannexededschang":"S032","hpitalstvincentdepaul":"S035","hpitaldedistrictdefoumban":"S038","cmcatholiquekueka":"S036","hpitaldedistrictdefoumbot":"S046","hpitaldedistrictdegalim":"S051","hpitaldedistrictdekouoptamo":"S054","hpitaldedistrictdemalantouen":"S057","cmamagba":"S056","hpitaldedistrictdemassangam":"S060","hpitaldedistrictdembouda":"S062","hpitaladlucemmbouda":"S064","cmababadjou":"S065","bafoussambaptisthospitalcbcbamendzi":"S070","achaannexetamdja":"S073","hpitalrgionaldebafoussam":"S078","hpitaldelapolicebafoussam":"S066","hpitaldedistrictdemififamla":"S071","cmadjeleng":"S069","cmalafebaleng":"S076","hpitaldedistrictsantchou":"S084"};
+const damaKey = s => String(s || '').replace(/[^A-Za-z0-9]/g, '').toLowerCase();
+/* DQA indicator ← DAMA column group. A1 is only a part of TX_CURR. */
+const DAMA_COLS = [['HTS_TST', 'HTS_TST'], ['HTS_POS', 'HTS_TST_POS'], ['HTS_INDEX', 'HTS_INDEX'], ['HTS_INDEX_POS', 'HTS_INDEX_POS'],
+  ['TX_NEW', 'TX_NEW'], ['FILE_ACTIVE', 'File Active'], ['A1', 'One Month Defaulters'], ['TX_ML_IIT', 'IIT'],
+  ['PMTCT_STAT_D', 'PW Received'], ['PMTCT_STAT_N', 'PW With Known Status'], ['PMTCT_ART', 'PW On ART']];
+const DAMA_MONTHS = [/\b(january|janvier)\b/, /\b(february|fevrier|février)\b/, /\b(march|mars)\b/, /\b(april|avril)\b/, /\b(may|mai)\b/, /\b(june|juin)\b/,
+  /\b(july|juillet)\b/, /\b(august|aout|août)\b/, /\b(september|septembre)\b/, /\b(october|octobre)\b/, /\b(november|novembre)\b/, /\b(december|decembre|décembre)\b/];
+/* an .xlsx as [{name, rows:[[cell, …], …]}], with the app's own zip reader */
+function xlsxSheets(bytes){
+  const zs = zipRead(bytes), get = n => { const z = zs.find(x => x.name === n); return z ? zipText(z) : ''; };
+  const P = s => new DOMParser().parseFromString(s || '<x/>', 'application/xml'), tags = (d, t) => [...d.getElementsByTagName(t)];
+  const ss = tags(P(get('xl/sharedStrings.xml')), 'si').map(si => tags(si, 't').map(t => t.textContent).join(''));
+  const rels = {}; tags(P(get('xl/_rels/workbook.xml.rels')), 'Relationship').forEach(r => { rels[r.getAttribute('Id')] = r.getAttribute('Target'); });
+  const col = ref => { let n = 0; for(const ch of String(ref).replace(/\d+/g, '')) n = n * 26 + ch.charCodeAt(0) - 64; return n - 1; };
+  return tags(P(get('xl/workbook.xml')), 'sheet').map(sh => {
+    const t = 'xl/' + String(rels[sh.getAttribute('r:id')] || '').replace(/^\/?(xl\/)?/, ''), rows = [];
+    tags(P(get(t)), 'row').forEach(r => { const a = []; tags(r, 'c').forEach(c => {
+      const ty = c.getAttribute('t'), v = (c.getElementsByTagName('v')[0] || {}).textContent;
+      a[col(c.getAttribute('r'))] = ty === 's' ? ss[+v] : ty === 'inlineStr' ? (c.getElementsByTagName('t')[0] || {}).textContent : v == null ? null : isNaN(+v) ? v : +v; });
+      rows[+r.getAttribute('r') - 1] = a; });
+    return {name:sh.getAttribute('name'), rows};
+  });
+}
+/* one sheet → {mm, data:{sid:{IND:[<15, 15+, total]}}, unknown:[names], err} */
+function damaSheet(sh){
+  const nm = sh.name.toLowerCase(), mm = DAMA_MONTHS.findIndex(re => re.test(nm)) + 1;
+  const h = sh.rows[0] || [], at = {}; h.forEach((c, i) => { if(c != null && String(c).trim()) at[String(c).trim().toLowerCase()] = i; });
+  const miss = DAMA_COLS.filter(([, c]) => at[c.toLowerCase()] === undefined).map(([, c]) => c);
+  const out = {name:sh.name, mm, data:{}, unknown:[], err:!mm ? 'month' : miss.length ? 'cols:' + miss.join(', ') : ''};
+  if(out.err) return out;
+  const n = v => Number(v) || 0;
+  sh.rows.slice(3).forEach(r => {
+    const name = String((r || [])[0] || '').trim(); if(!name || /^total$/i.test(name)) return;
+    const k = damaKey(name), sid = DAMA_SITES[k] || ((DB.d.sites || []).find(s => damaKey(s.facility) === k) || {}).id;
+    if(!sid) return out.unknown.push(name);
+    const x = out.data[sid] = {};
+    DAMA_COLS.forEach(([ind, c]) => { const i = at[c.toLowerCase()]; x[ind] = [n(r[i]) + n(r[i + 1]), n(r[i + 2]) + n(r[i + 3]), n(r[i + 4])]; });
+  });
+  return out;
+}
+/* the quarter's DQA that holds this month: the most recent one whose period has it */
+function damaTarget(mm){
+  let best = null;
+  fmForms().filter(dqaIs).forEach(f => (((f.layout || {}).period || {}).months || []).forEach(ym => {
+    if(Number(ym.slice(5, 7)) === mm && (!best || ym > best.ym)) best = {f, ym}; }));
+  return best;
+}
+let DAMA_UP = null;   /* {file, sheets} read and waiting for the administrator's go */
+async function damaRead(file){
+  const L = LANG === 'fr'; if(!file) return;
+  try{ DAMA_UP = {file:file.name, sheets:xlsxSheets(new Uint8Array(await file.arrayBuffer())).map(damaSheet)}; }
+  catch(e){ DAMA_UP = null; toast(L ? 'Fichier illisible : choisissez le classeur .xlsx exporté de DAMA' : 'Unreadable file: choose the .xlsx exported from DAMA', 5000); }
+  render();
+}
+function damaImport(){
+  const L = LANG === 'fr'; if(!DAMA_UP || (me() || {}).role !== 'ADMIN') return;
+  const by = {};
+  DAMA_UP.sheets.filter(s => !s.err && Object.keys(s.data).length).forEach(s => { const t = damaTarget(s.mm); if(!t) return;
+    (by[t.f.id] = by[t.f.id] || {f:t.f, m:{}}).m[t.ym] = s.data; });
+  const ids = Object.keys(by); if(!ids.length) return toast(L ? 'Aucun mois ne correspond à une DQA' : 'No month matches a DQA', 4000);
+  ids.forEach(id => { const {f, m} = by[id], old = (f.layout.dama || {}).m || {};
+    const inds = (f.layout.indicators || []).slice();
+    if(!inds.some(i => i.id === 'FILE_ACTIVE')){ const i = inds.findIndex(x => x.id === 'TX_CURR'); inds.splice(i < 0 ? inds.length : i, 0, Object.assign({src:['MOH', 'DAMA', 'DHIS2']}, DQA_FA)); }
+    f.layout = Object.assign({}, f.layout, {indicators:inds, dama:{at:Date.now(), file:DAMA_UP.file, by:(me() || {}).name || '', m:Object.assign({}, old, m)}});
+    f.version = (Number(f.version) || 1) + 1; f.layout.version = f.version;
+    tmPublish(f); audit('DAMA_IMPORT', 'form', f.id + ' · ' + Object.keys(m).join(', ') + ' · ' + DAMA_UP.file); });
+  DB.save(); DAMA_UP = null;
+  toast('✓ ' + (L ? 'DAMA importé : les pages DQA se remplissent à leur ouverture' : 'DAMA imported: DQA pages fill in when opened'), 4500); render();
+}
+/* one site-month's DAMA figure for a DQA indicator, [<15, 15+, total], or null */
+function dqaDamaVal(dm, ym, sid, id){
+  const x = ((dm.m || {})[ym] || {})[sid]; if(!x) return null;
+  if(id === 'TX_CURR') return x.FILE_ACTIVE && x.A1 ? x.FILE_ACTIVE.map((v, i) => v + x.A1[i]) : null;
+  return x[id] || null;
+}
+/* Fill the page's empty DAMA cells (and the header's active file) once per upload. */
+function dqaDamaFill(f, sid){
+  const dm = (f.layout || {}).dama; if(!dm || !dm.m) return;
+  const e0 = fmEntry(f.id, sid), yms = (f.layout.period || {}).months || [];
+  if(e0 && (hubSettled(e0) || (e0.data || {}).damaAt === dm.at)) return;
+  if(!fmMayFill(f, sid) || (String(f.status) !== 'OPEN' && !DEMO) || !yms.some(ym => (dm.m[ym] || {})[sid])) return;
+  const e = dqaTouch(f.id, sid), d = e.data;
+  dqaInds(f).forEach(ind => {
+    if(!dqaSrcs(e, ind).includes('DAMA') || ((d.v || {})[ind.id] || {}).na) return;
+    const at = ym => dqaDamaVal(dm, ym, sid, ind.id);
+    dqaRows(f, ind).forEach(m => {
+      let val = null;
+      if(ind.per){ const all = yms.map(at); if(all.every(Boolean)) val = all.reduce((s, x) => s.map((v, i) => v + x[i])); }   /* the whole period or nothing */
+      else val = at(yms[m]);
+      if(!val) return;
+      const v = d.v[ind.id] = Object.assign({}, d.v[ind.id]);
+      (ind.age ? [['u15', 0], ['o15', 1]] : [['all', 2]]).forEach(([a, i]) => {
+        const c = v[m + '|' + a] = Object.assign({}, v[m + '|' + a]); if(c.DAMA === undefined) c.DAMA = String(val[i]); });
+    });
+  });
+  const last = yms.slice().reverse().map(ym => dqaDamaVal(dm, ym, sid, 'FILE_ACTIVE')).find(Boolean);
+  if(last && dqaN((d.hd || {}).fa) == null) d.hd = Object.assign({}, d.hd, {fa:String(last[2])});
+  d.damaAt = dm.at; DB.save();
+}
+/* the administrator's screen: Planning ▸ 6. DAMA */
+function plnDama(L){
+  const mn = mm => new Date(2000, mm - 1, 1).toLocaleDateString(L ? 'fr-FR' : 'en-GB', {month:'long'});
+  const done = fmForms().filter(f => dqaIs(f) && (f.layout || {}).dama).map(f => `<div class="tm-it small"><b>${esc(f.title)}</b> · ${esc(Object.keys(f.layout.dama.m || {}).sort().join(', '))}
+      <div class="xs muted">${esc(f.layout.dama.file || '')} · ${esc(f.layout.dama.by || '')} · ${esc(new Date(f.layout.dama.at).toLocaleString(L ? 'fr-FR' : 'en-GB'))}</div></div>`).join('');
+  const prev = DAMA_UP ? DAMA_UP.sheets.map(s => { const t = !s.err && damaTarget(s.mm), n = Object.keys(s.data).length;
+    return `<div class="tm-it"><b>${esc(s.name)}</b>
+      ${s.err ? `<div class="banner b-err xs">${s.err === 'month' ? (L ? 'Mois introuvable dans le nom de la feuille' : 'No month in the sheet name') : (L ? 'Colonnes manquantes : ' : 'Missing columns: ') + esc(s.err.slice(5))}</div>`
+        : `<div class="small">${esc(mn(s.mm))} → ${t ? `<b>${esc(t.f.title)}</b> (${esc(t.ym)})` : `<span style="color:var(--warn)">${L ? 'aucune DQA ne couvre ce mois' : 'no DQA covers this month'}</span>`}
+          · <span class="chip ${n ? 'g' : 'r'}">${n} ${L ? 'formation(s) reconnue(s)' : 'facilit(ies) matched'}</span></div>
+        ${s.unknown.length ? `<div class="xs" style="color:var(--warn)">${L ? 'Non reconnues (ignorées) : ' : 'Not matched (skipped): '}${esc(s.unknown.join(' · '))}</div>` : ''}`}</div>`; }).join('') : '';
+  return `<div class="card"><h3 style="margin:0 0 4px">${L ? 'Import DAMA en ligne' : 'DAMA online import'}</h3>
+      <p class="small muted" style="margin:0 0 8px">${L
+        ? 'Chargez le classeur « Dama online » (une feuille par mois). Ses chiffres remplissent la colonne DAMA des pages DQA du trimestre, pour les formations sanitaires reconnues : HTS_TST, HTS_POS, HTS_INDEX, HTS_INDEX_POS, TX_NEW, file active, TX_CURR (= file active + absents d\'un mois), TX_ML_IIT, PMTCT_STAT_D, PMTCT_STAT_N, PMTCT_ART, et la file active de l\'en-tête. Seules les cases vides sont remplies : ce que l\'équipe a saisi reste. Un mois chargé plus tard s\'ajoute aux autres.'
+        : 'Upload the "Dama online" workbook (one sheet per month). Its figures fill the DAMA column of the quarter\'s DQA pages, for matched facilities: HTS_TST, HTS_POS, HTS_INDEX, HTS_INDEX_POS, TX_NEW, active file, TX_CURR (= active file + one month absent), TX_ML_IIT, PMTCT_STAT_D, PMTCT_STAT_N, PMTCT_ART, and the header\'s active file. Only empty cells are filled: what the team typed stays. A month uploaded later is added to the others.'}</p>
+      <input type="file" accept=".xlsx" onchange="damaRead(this.files[0])">
+      ${prev ? `<div style="margin-top:8px">${prev}</div><div class="row" style="gap:6px;margin-top:8px">
+        <button class="btn" onclick="damaImport()">⇪ ${L ? 'Importer' : 'Import'}</button><button class="btn sec" onclick="DAMA_UP=null;render()">${L ? 'Annuler' : 'Cancel'}</button></div>` : ''}</div>
+    <div class="card"><h3 style="margin:0 0 4px">${L ? 'Déjà importé' : 'Already imported'}</h3>${done || `<p class="small muted" style="margin:0">${L ? 'Rien pour le moment.' : 'Nothing yet.'}</p>`}</div>`;
+}
+
 /* ------------------------------------------------------------------ fill */
 let DQA_TAB = 'hd', DQA_SV = 'PTME', DQA_IND = '', DQA_REGO = false;
 function viewDqaFill(formId, sid){ return dtaaIds(viewDqaFill0(formId, sid)); }
@@ -16386,6 +16521,7 @@ function viewDqaFill0(formId, sid){
   const L = LANG === 'fr', K = tmJ, f = tmForm(formId);
   const s = (DB.d.sites || []).filter(x => x.id === sid)[0];
   if(!f || !s) return '<div class="banner b-err">' + (L ? 'Page introuvable sur ce téléphone.' : 'This page is not on this device.') + '</div>';
+  dqaDamaFill(f, sid);
   const e = fmEntry(formId, sid) || {data:{}, siteId:sid};
   const d = e.data || {};
   const st = fmStatus(e), settled = ['SUBMITTED', 'APPROVED', 'SIGNED'].includes(st);
@@ -17464,12 +17600,12 @@ function plnStart(key){
 function viewPlan(tab){
   const L = LANG === 'fr';
   if((me() || {}).role !== 'ADMIN') return '<div class="banner b-err">' + (L ? 'Réservé à l\'administrateur.' : 'Administrator only.') + '</div>';
-  tab = ['plan', 'per', 'q', 'fac', 'ment'].includes(tab) ? tab : 'plan';
+  tab = ['plan', 'per', 'q', 'fac', 'ment', 'dama'].includes(tab) ? tab : 'plan';
   const tabs = [['plan', L ? '1. Formations du trimestre' : '1. Quarter facilities'], ['per', L ? '2. Périodes et cycles' : '2. Periods and cycles'],
-                ['q', L ? '3. Questions' : '3. Questions'], ['fac', L ? '4. Registre des formations' : '4. Facility register'], ['ment', L ? '5. Mentors / évaluateurs' : '5. Mentors / evaluators']];
+                ['q', L ? '3. Questions' : '3. Questions'], ['fac', L ? '4. Registre des formations' : '4. Facility register'], ['ment', L ? '5. Mentors / évaluateurs' : '5. Mentors / evaluators'], ['dama', L ? '6. Import DAMA' : '6. DAMA import']];
   const body = tab === 'per' ? `<div class="card"><h3 style="margin:0 0 4px">${L ? 'Trimestres — mentorat technique et DQA' : 'Quarters — technical mentorship and DQA'}</h3></div>${admTm()}
       <div class="card"><h3 style="margin:0 0 4px">${L ? 'Cycles — mentorat Cordos / Majors' : 'Cycles — Cordos / Majors mentorship'}</h3></div>${admCycles()}`
-    : tab === 'q' ? plnQuestions(L) : tab === 'fac' ? plnRegister(L) : tab === 'ment' ? plnMentors(L) : plnSelect(L);
+    : tab === 'q' ? plnQuestions(L) : tab === 'fac' ? plnRegister(L) : tab === 'ment' ? plnMentors(L) : tab === 'dama' ? plnDama(L) : plnSelect(L);
   return `<div class="card"><button class="btn sec sm" onclick="go('#/maint')">‹ Maintenance</button>
     <h2 style="margin:8px 0 2px">${L ? 'Planification' : 'Planning'}</h2>
     <p class="small muted" style="margin:0">${L ? 'Tout ce qui prépare le travail de terrain, au même endroit : les périodes, les formations sanitaires à visiter et les instruments auxquels elles s\'appliquent, les questions, et le registre des formations sanitaires.' : 'Everything that prepares field work, in one place: periods, the facilities to visit and the instruments they apply to, questions, and the facility register.'}</p>
