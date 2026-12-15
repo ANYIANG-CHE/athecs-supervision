@@ -240,6 +240,10 @@ input[type=tel],select,textarea{
              background var(--fast) var(--ease);
   min-height:42px;
 }
+/* Figure boxes: 24px of padding and the spin arrows left room for two digits of "723". */
+input[type=number],input.fmnum{padding-left:8px;padding-right:8px;min-width:6.5em;-moz-appearance:textfield;appearance:textfield;font-variant-numeric:tabular-nums}
+input.fmnum{min-width:5em}
+input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 input::placeholder,textarea::placeholder{color:var(--ink-3)}
 input:hover,select:hover,textarea:hover{border-color:var(--brand-3)}
 input:focus,select:focus,textarea:focus{
@@ -1136,7 +1140,7 @@ tbody tr:hover{background:var(--brand-tint)}
    NACC powered by ICAP Global Health  © 2025-2026
    ===================================================================== */
 const SHEET_ID = '1tmejPIhf6L2mkL7CkZZ_0Sllcz8-So96Qh4v-SewqAo';
-const APP_VERSION = '5.26.1';
+const APP_VERSION = '5.26.2';
 /* The public dashboard. A separate, online-only page: nothing of it is downloaded
    to a phone. Central level can override this per console in Réglages. */
 /* Relative on purpose. dashboard.html sits beside index.html, so this
@@ -3021,7 +3025,9 @@ function putTyped(app, kept){
     if(o.f && !el.id){ try{ el.focus({preventScroll:true}); if(o.s != null) el.setSelectionRange(o.s, o.e); }catch(e){} }
   });
 }
-document.addEventListener('change', ev => { if(ev.target) ev.target._committed = true; }, true);
+/* Only a box whose own onchange stores it is "committed". A box read only when a button is
+   pressed (a name in a creation form) was marked too, so the next tick wiped it once left. */
+document.addEventListener('change', ev => { const t = ev.target; if(t && t.hasAttribute && t.hasAttribute('onchange')) t._committed = true; }, true);
 function paint(html, key, r){
   const p = keepPlace();
   /* The boot placeholder is now real markup in index.html, so the watchdog
@@ -3178,11 +3184,13 @@ function render(){
         key = x && !hubLive(x) ? 'maint' : x && !tmIs(x) && !dqaIs(x) ? (isSite() || isDistStaff() ? 'home' : 'req') : 'sup'; } break;
     default: html=viewHome(); key='home';
   } }catch(e){
+    /* the first paint runs before the script has finished loading: it has its own retry */
+    if(!render._ok) throw e;
     console.error(e);
     html = `<div class="card"><div class="banner b-err">${LANG==='fr'?'Cet écran n\'a pas pu s\'afficher. Envoyez une capture de ce message à l\'administrateur.':'This screen could not be shown. Send a screenshot of this message to the administrator.'}</div>
       <p class="xs muted" style="margin:6px 0 0">#/${esc(r.join('/'))} · v${esc(APP_VERSION)} · ${esc(String(e && (e.stack || e.message) || e).slice(0, 400))}</p></div>`;
   }
-  paint(html, key, r);
+  paint(html, key, r); render._ok = true;
 }
 
 /* ===================== login ===================== */
@@ -12149,6 +12157,9 @@ function autoApplySafe(){
   if(document.querySelector('.modal')) return false;                 /* mid-dialogue */
   const el = document.activeElement;
   if(el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName||'')) return false;  /* mid-typing */
+  /* typed and left, not yet saved: a reload would throw it away */
+  if([...document.querySelectorAll('#app ' + TYPED_SEL.split(',').join(',#app '))].some(x => !x.disabled && x.value !== x.defaultValue)) return false;
+  if(r === 'fm' || r === 'plan' || r === 'admin') return false;              /* a form or an editor open */
   if(syncNow._busy) return false;                                    /* mid-send */
   return true;
 }
@@ -15617,12 +15628,12 @@ function tmBar(f, formId, sid, e, st, settled, gaps){
   const mine = fmMayFill(f, sid) && (String(f.status) === 'OPEN' || DEMO);
   const nOpen = gaps.filter(g => g.w === 'open').length, nNa = gaps.filter(g => g.w === 'na').length, nOver = gaps.filter(g => g.w === 'over').length, nReco = gaps.filter(g => g.w === 'reco').length;
   return `<div class="card fmact">
-    ${!settled && gaps.length ? `<div class="banner b-warn" style="margin-bottom:8px">${[
+    ${!settled && gaps.length ? `<details class="banner ${nNa || nOver || nReco ? 'b-warn' : 'b-info'}" style="margin-bottom:8px"><summary style="cursor:pointer">${[
       nOpen ? nOpen + (L ? ' question(s) sans réponse' : ' unanswered question(s)') : '',
       nNa ? nNa + (L ? ' N/A sans commentaire' : ' N/A without a comment') : '',
       nOver ? nOver + (L ? ' numérateur(s) supérieur(s) au dénominateur' : ' numerator(s) above the denominator') : '',
-      nReco ? nReco + (L ? ' question(s) échouée(s) sans recommandation' : ' failed question(s) without a recommendation') : ''].filter(Boolean).join(' · ')}
-      <div class="xs" style="margin-top:4px">${gaps.slice(0, 12).map(g => esc(g.it.id)).join(', ')}${gaps.length > 12 ? '…' : ''}</div></div>` : ''}
+      nReco ? nReco + (L ? ' question(s) échouée(s) sans recommandation' : ' failed question(s) without a recommendation') : ''].filter(Boolean).join(' · ')}</summary>
+      <div class="xs" style="margin-top:4px">${gaps.slice(0, 12).map(g => esc(g.it.id)).join(', ')}${gaps.length > 12 ? '…' : ''}</div></details>` : ''}
     <div class="row">
       ${settled ? (mine && st === 'SUBMITTED' ? `<button class="btn sec" onclick="fmReopen(${K(formId)},${K(sid)})">${L ? 'Modifier la copie soumise' : 'Edit the submitted copy'}</button>` : '')
         : mine ? `<button class="btn sec" onclick="fmSave(${K(formId)},${K(sid)},'DRAFT')">${L ? 'Enregistrer le brouillon' : 'Save draft'}</button>
@@ -16602,8 +16613,8 @@ function viewDqaFill0(formId, sid){
   <div class="card noprint"><div class="row" style="gap:6px">${tabs.map(t => `<button class="btn sm ${DQA_TAB === t[0] ? '' : 'sec'}" onclick="DQA_TAB='${t[0]}';render()">${t[1]}</button>`).join('')}</div></div>
   ${body}
   <div class="card fmact">
-    ${!settled && gaps.length ? `<div class="banner b-warn" style="margin-bottom:8px">${gaps.length} ${L ? 'point(s) à compléter' : 'item(s) to complete'} :
-      <div class="xs" style="margin-top:4px">${gaps.slice(0, 14).map(esc).join(', ')}${gaps.length > 14 ? '…' : ''}</div></div>` : ''}
+    ${!settled && gaps.length ? `<details class="banner b-info" style="margin-bottom:8px"><summary style="cursor:pointer">${gaps.length} ${L ? 'point(s) à compléter' : 'item(s) to complete'}</summary>
+      <div class="xs" style="margin-top:4px">${gaps.slice(0, 14).map(esc).join(', ')}${gaps.length > 14 ? '…' : ''}</div></details>` : ''}
     ${tmBarButtons(f, formId, sid, st, settled, gaps, e)}</div>`;
 }
 function dqaModTable(ms, L){
