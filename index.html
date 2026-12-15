@@ -1136,7 +1136,7 @@ tbody tr:hover{background:var(--brand-tint)}
    NACC powered by ICAP Global Health  © 2025-2026
    ===================================================================== */
 const SHEET_ID = '1tmejPIhf6L2mkL7CkZZ_0Sllcz8-So96Qh4v-SewqAo';
-const APP_VERSION = '5.26.0';
+const APP_VERSION = '5.26.1';
 /* The public dashboard. A separate, online-only page: nothing of it is downloaded
    to a phone. Central level can override this per console in Réglages. */
 /* Relative on purpose. dashboard.html sits beside index.html, so this
@@ -3147,7 +3147,8 @@ function render(){
     }
     return paint(viewSiteHome(), 'home', r);
   }
-  switch(r[0]){
+  /* A screen that throws used to leave the previous one on display, so a click "did nothing". */
+  try{ switch(r[0]){
     case 'home':   html=viewHome(); break;
     case 'report': html=repWrap(viewReport(r[1])); key='sup'; break;
     case 'new':    html=viewNewVisit(); key='sup'; break;   // refuses a console account itself
@@ -3176,6 +3177,10 @@ function render(){
       { const x = fmForms().filter(y => y.id === r[1])[0];
         key = x && !hubLive(x) ? 'maint' : x && !tmIs(x) && !dqaIs(x) ? (isSite() || isDistStaff() ? 'home' : 'req') : 'sup'; } break;
     default: html=viewHome(); key='home';
+  } }catch(e){
+    console.error(e);
+    html = `<div class="card"><div class="banner b-err">${LANG==='fr'?'Cet écran n\'a pas pu s\'afficher. Envoyez une capture de ce message à l\'administrateur.':'This screen could not be shown. Send a screenshot of this message to the administrator.'}</div>
+      <p class="xs muted" style="margin:6px 0 0">#/${esc(r.join('/'))} · v${esc(APP_VERSION)} · ${esc(String(e && (e.stack || e.message) || e).slice(0, 400))}</p></div>`;
   }
   paint(html, key, r);
 }
@@ -8963,7 +8968,7 @@ function admSlots(){
                 : g==='region'   ? (rs.length?rs.join(', '):(L?'la région':'the region'))
                 : ds.length      ? ds.join(', ')
                                  : (L?'⚠ aucun district':'⚠ no district');
-    return `<div class="card tight">
+    return `<div class="card tight" data-q="${esc([u.name,u.id,u.phone,u.title,where,gradeLabel(g)].join(' ').toLowerCase())}">
       <div class="spread">
         <div style="min-width:0">
           <b>${named?esc(u.name):(L?'— non attribué —':'— unassigned —')}</b>
@@ -9000,12 +9005,26 @@ function admSlots(){
         </div>`}
     </div>`;
   };
+  /* With a hundred posts, the free ones are one button, not eighty empty cards. */
+  const sup = slots.filter(x=>x.role==='SUPER'), held = slots.filter(x=>String(x.name||'').trim() || x.role==='ADMIN');
+  const free = sup.filter(x=>!String(x.name||'').trim() && x.active!==false);
+  const nAct = sup.filter(x=>String(x.name||'').trim() && x.claimed && x.hasPin).length;
+  const nWait = sup.filter(x=>String(x.name||'').trim()).length - nAct;
   return `<div class="card">
     <div class="spread"><h3>${L?'Comptes privilégiés':'Privileged accounts'}</h3>
       <button class="btn sm" ${ONLINE?'':'disabled'} onclick="refreshSlots(true)">↻ ${L?'Actualiser':'Refresh'}</button></div>
     <p class="small muted">${L
-      ?'Deux administrateurs et vingt super utilisateurs, pas davantage. Un compte n\'est jamais créé par la personne elle-même : il lui est <b>attribué</b>, et elle l\'active sur son téléphone avec un code à 6 chiffres. Aucun code PIN n\'existe par défaut, nulle part.'
-      :'Two administrators and twenty super users, no more. An account is never created by the person: it is <b>assigned</b> to them, and they activate it on their phone with a 6-digit code. No PIN exists by default, anywhere.'}</p>
+      ?'Un compte n\'est jamais créé par la personne elle-même : il lui est <b>attribué</b>, et elle l\'active sur son téléphone avec un code à 6 chiffres. Aucun code PIN n\'existe par défaut, nulle part.'
+      :'An account is never created by the person: it is <b>assigned</b> to them, and they activate it on their phone with a 6-digit code. No PIN exists by default, anywhere.'}</p>
+    <div class="row" style="gap:6px;flex-wrap:wrap;margin:6px 0">
+      <span class="chip g">${nAct} ${L?'actif(s)':'active'}</span>
+      <span class="chip a">${nWait} ${L?'à activer':'to activate'}</span>
+      <span class="chip n">${free.length} ${L?'libre(s)':'free'} / ${sup.length}</span></div>
+    <div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:8px">
+      ${free.length?`<button class="btn" ${ONLINE?'':'disabled'} onclick="assignSlotModal('${free[0].id}')">＋ ${L?'Nouveau super utilisateur':'New super user'}</button>`
+        :roster.length?`<span class="xs muted">${L?'Aucun poste libre : retirez un compte qui ne sert plus.':'No free post: withdraw an account no longer used.'}</span>`:''}
+      <input type="search" style="flex:1;min-width:180px" placeholder="${L?'Chercher : nom, district, niveau, téléphone…':'Search: name, district, level, phone…'}"
+        oninput="const q=this.value.trim().toLowerCase();document.querySelectorAll('#slot-list [data-q]').forEach(c=>c.style.display=!q||c.dataset.q.includes(q)?'':'none')"></div>
     ${noScope.length?`<div class="banner b-warn">${L
       ?'<b>'+noScope.length+' compte(s)</b> sont au niveau District sans aucun district : '
        +esc(noScope.map(x=>x.name).join(', '))+'. Ces consoles ne montrent rien du tout. '
@@ -9025,7 +9044,7 @@ function admSlots(){
     ${!roster.length?`<div class="banner b-warn">${L
       ?'Cette liste n\'a pas encore été lue sur le serveur. Appuyez sur <b>Actualiser</b> : les postes libres n\'apparaissent qu\'à ce moment-là.'
       :'This list has not been read from the server yet. Press <b>Refresh</b>: free posts only appear then.'}</div>`:''}
-    ${slots.map(row).join('')||`<p class="small muted">—</p>`}
+    <div id="slot-list">${held.map(row).join('')||`<p class="small muted">—</p>`}</div>
     <hr>
     <p class="xs muted">${L
       ?'Retirer un compte le rend libre immédiatement : le téléphone de la personne s\'en sépare tout seul à sa prochaine connexion, et son code PIN cesse de fonctionner. Ses décisions passées restent au journal.'

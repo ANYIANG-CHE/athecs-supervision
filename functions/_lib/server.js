@@ -19,7 +19,7 @@ var API_BASE = 'https://athecs.pages.dev/api';
  *   4. In the app: Console Super Utilisateur ▸ Paramètres ▸ paste the URL ▸ Save.
  */
 
-var SCRIPT_VERSION = '6.4.0';   // 6: the Cloudflare server   // the app checks this: a mismatch means an old deployment
+var SCRIPT_VERSION = '6.4.1';   // 6: the Cloudflare server   // the app checks this: a mismatch means an old deployment
 
 /* The version of index.html the region is supposed to be running. Every phone
    compares its own APP_VERSION against this on every single pull, and says so
@@ -99,7 +99,8 @@ var ADMIN_SLOTS = [
    them from a loop keeps that exact property while making the ceiling one number. */
 var SUPER_SLOTS = (function(){
   var out = [];
-  for(var i = 1; i <= 20; i++)
+  /* 100 from 15 Dec 2026: the twenty were all taken. U001…U100 stay three digits. */
+  for(var i = 1; i <= 100; i++)
     out.push({id:'U' + ('00' + i).slice(-3), label:'Super utilisateur ' + i});
   return out;
 })();
