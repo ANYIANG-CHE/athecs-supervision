@@ -70,6 +70,7 @@ export async function onRequest(ctx){
       if(b && KEY_KINDS[b.kind] && b.token === env.TOKEN) out = await keyIssue(db, b, out);
     }else{
       out = await run(db, () => doGet({parameter, queryString:url.search.slice(1)}));
+      if(parameter.action === 'users') out = await rosterGuard(db, parameter, out);
     }
     return new Response(out && out.getContent ? out.getContent() : JSON.stringify(out),
       {headers:Object.assign({'Content-Type':'application/json; charset=utf-8', 'Cache-Control':'no-store', 'Server-Timing':TIMING}, CORS)});
@@ -173,6 +174,19 @@ async function keyRefused(db, env, b){
   if(!(n && n.n) && env.KEYS_REQUIRED !== '1') return null;
   if(b.key && await db.prepare('SELECT 1 FROM devkeys WHERE uid = ? AND h = ?').bind(uid, await sha(b.key)).first()) return null;
   return {ok:false, refused:true, needKey:true, error:'this device is not signed in to this account — enter the PIN again, with a network'};
+}
+/* The roster's contact details (phone, e-mail, matricule, ID digits) go only to a device
+   signed in to the account that asks (its key); the shared token is public, so anybody
+   else gets names and roles only. An older app sends no key: its phone keeps the details
+   it already has, the roster merge never blanks a field. (v6.4.2) */
+async function rosterGuard(db, q, out){
+  const uid = String(q.uid || ''), k = String(q.key || '');
+  if(uid && k && await db.prepare('SELECT 1 FROM devkeys WHERE uid = ? AND h = ?').bind(uid, await sha(k)).first()) return out;
+  let j; try{ j = JSON.parse(out.getContent()); }catch(e){ return out; }
+  if(!j || !Array.isArray(j.users)) return out;
+  j.users = j.users.map(u => Object.assign({}, u, {phone:'', email:'', matricule:'', idLast:''}));
+  j.redacted = true;
+  return {getContent:() => JSON.stringify(j)};
 }
 async function keyIssue(db, b, out){
   let j; try{ j = JSON.parse(out.getContent()); }catch(e){ return out; }

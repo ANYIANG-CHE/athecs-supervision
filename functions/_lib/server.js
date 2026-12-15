@@ -19,7 +19,7 @@ var API_BASE = 'https://athecs.pages.dev/api';
  *   4. In the app: Console Super Utilisateur ▸ Paramètres ▸ paste the URL ▸ Save.
  */
 
-var SCRIPT_VERSION = '6.4.1';   // 6: the Cloudflare server   // the app checks this: a mismatch means an old deployment
+var SCRIPT_VERSION = '6.4.2';   // 6: the Cloudflare server   // the app checks this: a mismatch means an old deployment
 
 /* The version of index.html the region is supposed to be running. Every phone
    compares its own APP_VERSION against this on every single pull, and says so
@@ -1079,7 +1079,11 @@ function doGet(e){
         var code = String(sh.getRange(row, map['pin_reset_code']+1).getValue()||'');
         var at   = sh.getRange(row, map['pin_reset_at']+1).getValue();
         var age  = at ? (new Date().getTime() - new Date(at).getTime()) : Infinity;
+        var who = userRow(String(p.uid||''));
+        if(codeLocked(who)) return json({ok:true, valid:false, locked:true});
+        if(code && code !== String(p.code||'')) codeMiss(String(p.uid||''), who);
         if(!code || code !== String(p.code||'') || age > 24*3600*1000) return json({ok:true, valid:false});
+        narrowWrite(String(p.uid||''), {pin_fail:0, pin_fail_at:''});
         sh.getRange(row, map['pin_reset_code']+1).setValue('');
         sh.getRange(row, map['pin_reset_at']+1).setValue('');
         sh.getRange(row, map['pin_help_at']+1).setValue('');
@@ -1771,6 +1775,19 @@ function pinSet(p){
   return {ok:true, set:true};
 }
 /** Compare a PIN. Never says which part was wrong, and counts the attempts. */
+/* A six-digit claim or reset code used to be open to unlimited guesses with the public token:
+   a script could try the million codes within a code's week. Wrong codes now count with wrong
+   PINs: PIN_TRIES, then PIN_LOCK_MS of waiting. (v6.4.2) */
+function codeLocked(cur){
+  var f = Number((cur || {})['pin_fail'] || 0) || 0;
+  var s = cur && cur['pin_fail_at'] ? (new Date().getTime() - new Date(cur['pin_fail_at']).getTime()) : Infinity;
+  return f >= PIN_TRIES && s < PIN_LOCK_MS;
+}
+function codeMiss(id, cur){
+  var f = Number((cur || {})['pin_fail'] || 0) || 0;
+  if(f >= PIN_TRIES) f = 0;                       /* the lock has expired: start again */
+  narrowWrite(id, {pin_fail: f + 1, pin_fail_at: new Date()});
+}
 function pinVerify(p){
   var id = String(p.uid || p.slotId || '');
   var cur = userRow(id);
@@ -1814,7 +1831,10 @@ function claimSlot(p){
          used, or simply a day too old sends the administrator looking for a fault
          in the account. None of this discloses the code itself. */
       if(!code) return {ok:true, valid:false, reason:'none'};
-      if(code !== String(p.code||'')) return {ok:true, valid:false, reason:'wrong'};
+      var who = userRow(id);
+      if(codeLocked(who)) return {ok:true, valid:false, reason:'locked', waitMin:Math.ceil(PIN_LOCK_MS/60000)};
+      if(code !== String(p.code||'')){ codeMiss(id, who); return {ok:true, valid:false, reason:'wrong'}; }
+      narrowWrite(id, {pin_fail:0, pin_fail_at:''});
       if(age > CLAIM_TTL) return {ok:true, valid:false, reason:'expired',
                                   issuedAt:(at ? new Date(at).getTime() : 0),
                                   ttlDays:Math.round(CLAIM_TTL/86400000)};
