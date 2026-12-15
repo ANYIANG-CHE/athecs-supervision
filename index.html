@@ -1140,7 +1140,7 @@ tbody tr:hover{background:var(--brand-tint)}
    NACC powered by ICAP Global Health  © 2025-2026
    ===================================================================== */
 const SHEET_ID = '1tmejPIhf6L2mkL7CkZZ_0Sllcz8-So96Qh4v-SewqAo';
-const APP_VERSION = '5.27.1';
+const APP_VERSION = '5.28.0';
 /* The public dashboard. A separate, online-only page: nothing of it is downloaded
    to a phone. Central level can override this per console in Réglages. */
 /* Relative on purpose. dashboard.html sits beside index.html, so this
@@ -16128,8 +16128,8 @@ function dqaStockM(f, ind, e, mi){
   const typed = c => Object.keys(c || {}).some(s => s !== 'DAMA' && c[s] != null && c[s] !== '');
   const had = mi.filter(m => Object.keys(v).some(k => k.indexOf(m + '|') === 0 && typed(v[k])));
   if(had.length) return had[had.length - 1];
-  const dm = (f.layout || {}).dama, yms = ((f.layout || {}).period || {}).months || [], sid = (e || {}).siteId;
-  const up = dm && sid ? mi.filter(m => (((dm.m || {})[yms[m]]) || {})[sid]) : [];
+  const Lo = f.layout || {}, yms = (Lo.period || {}).months || [], sid = (e || {}).siteId;
+  const up = sid ? mi.filter(m => DQA_FEEDS.some(([, k]) => ((((Lo[k] || {}).m || {})[yms[m]]) || {})[sid])) : [];
   return up.length ? up[up.length - 1] : mi[mi.length - 1];
 }
 function dqaRowLab(f, ind, m, L){ return ind.per ? (L ? 'Période' : 'Period') : (tmMonths(f)[m] || ''); }
@@ -16420,12 +16420,18 @@ function xlsxSheets(bytes){
   const ss = tags(P(get('xl/sharedStrings.xml')), 'si').map(si => tags(si, 't').map(t => t.textContent).join(''));
   const rels = {}; tags(P(get('xl/_rels/workbook.xml.rels')), 'Relationship').forEach(r => { rels[r.getAttribute('Id')] = r.getAttribute('Target'); });
   const col = ref => { let n = 0; for(const ch of String(ref).replace(/\d+/g, '')) n = n * 26 + ch.charCodeAt(0) - 64; return n - 1; };
+  /* rows are scanned as text: a 60,000-row export is ~35 MB of XML, too much for DOMParser */
+  const ent = s => s.replace(/&(lt|gt|quot|apos|amp);/g, (_, k) => ({lt:'<', gt:'>', quot:'"', apos:"'", amp:'&'})[k]);
   return tags(P(get('xl/workbook.xml')), 'sheet').map(sh => {
     const t = 'xl/' + String(rels[sh.getAttribute('r:id')] || '').replace(/^\/?(xl\/)?/, ''), rows = [];
-    tags(P(get(t)), 'row').forEach(r => { const a = []; tags(r, 'c').forEach(c => {
-      const ty = c.getAttribute('t'), v = (c.getElementsByTagName('v')[0] || {}).textContent;
-      a[col(c.getAttribute('r'))] = ty === 's' ? ss[+v] : ty === 'inlineStr' ? (c.getElementsByTagName('t')[0] || {}).textContent : v == null ? null : isNaN(+v) ? v : +v; });
-      rows[+r.getAttribute('r') - 1] = a; });
+    const RW = /<row\b[^>]*?\br="(\d+)"[^>]*?(?:\/>|>([\s\S]*?)<\/row>)/g, CL = /<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g;
+    let r, c; const xml = get(t);
+    while((r = RW.exec(xml))){ const a = []; CL.lastIndex = 0;
+      while((c = CL.exec(r[2] || ''))){
+        const ref = (c[1].match(/\br="([A-Z]+)/) || [])[1], ty = (c[1].match(/\bt="(\w+)"/) || [])[1];
+        const v = ((c[2] || '').match(/<v>([^<]*)<\/v>/) || [])[1], it = ((c[2] || '').match(/<t[^>]*>([^<]*)<\/t>/) || [])[1];
+        if(ref) a[col(ref)] = ty === 's' ? ss[+v] : ty === 'inlineStr' ? ent(it || '') : v == null ? null : ty === 'str' || isNaN(+v) ? ent(v) : +v; }
+      rows[+r[1] - 1] = a; }
     return {name:sh.getAttribute('name'), rows};
   });
 }
@@ -16466,15 +16472,91 @@ function damaImport(){
   DAMA_UP.sheets.filter(s => !s.err && Object.keys(s.data).length).forEach(s => { const t = damaTarget(s.mm); if(!t) return;
     (by[t.f.id] = by[t.f.id] || {f:t.f, m:{}}).m[t.ym] = s.data; });
   const ids = Object.keys(by); if(!ids.length) return toast(L ? 'Aucun mois ne correspond à une DQA' : 'No month matches a DQA', 4000);
-  ids.forEach(id => { const {f, m} = by[id], old = (f.layout.dama || {}).m || {};
-    const seedL = id => (DQA_SEED.indicators.find(x => x.id === id) || {}).l;
-    const inds = (f.layout.indicators || []).map(i => i.stock && seedL(i.id) ? Object.assign({}, i, {l:seedL(i.id)}) : i);
-    if(!inds.some(i => i.id === 'FILE_ACTIVE')){ const i = inds.findIndex(x => x.id === 'TX_CURR'); inds.splice(i < 0 ? inds.length : i, 0, Object.assign({src:['MOH', 'DAMA', 'DHIS2']}, DQA_FA)); }
-    f.layout = Object.assign({}, f.layout, {indicators:inds, dama:{at:Date.now(), file:DAMA_UP.file, by:(me() || {}).name || '', m:Object.assign({}, old, m)}});
-    f.version = (Number(f.version) || 1) + 1; f.layout.version = f.version;
-    tmPublish(f); audit('DAMA_IMPORT', 'form', f.id + ' · ' + Object.keys(m).join(', ') + ' · ' + DAMA_UP.file); });
+  ids.forEach(id => dqaFeedAttach(by[id].f, 'dama', by[id].m, DAMA_UP.file));
   DB.save(); DAMA_UP = null;
   toast('✓ ' + (L ? 'DAMA importé : les pages DQA se remplissent à leur ouverture' : 'DAMA imported: DQA pages fill in when opened'), 4500); render();
+}
+/* Attach one source's months to a DQA (layout.dama / layout.dhis2) and send the form to the phones. */
+function dqaFeedAttach(f, key, m, file){
+  const old = ((f.layout || {})[key] || {}).m || {}, seedL = id => (DQA_SEED.indicators.find(x => x.id === id) || {}).l;
+  const inds = (f.layout.indicators || []).map(i => i.stock && seedL(i.id) ? Object.assign({}, i, {l:seedL(i.id)}) : i);
+  if(!inds.some(i => i.id === 'FILE_ACTIVE')){ const i = inds.findIndex(x => x.id === 'TX_CURR'); inds.splice(i < 0 ? inds.length : i, 0, Object.assign({src:['MOH', 'DAMA', 'DHIS2']}, DQA_FA)); }
+  f.layout = Object.assign({}, f.layout, {indicators:inds, [key]:{at:Date.now(), file, by:(me() || {}).name || '', m:Object.assign({}, old, m)}});
+  f.version = (Number(f.version) || 1) + 1; f.layout.version = f.version;
+  tmPublish(f); audit(key === 'dama' ? 'DAMA_IMPORT' : 'DHIS2_IMPORT', 'form', f.id + ' · ' + Object.keys(m).sort().join(', ') + ' · ' + file);
+}
+
+/* ---- DHIS2: the "Données par âge" export, one row per facility × month × indicator (v5.28.0).
+   Only its DHIS2 columns are read (DAMA comes from the DAMA workbook); only "FOSA du projet = Oui"
+   rows of facilities in the register; every sheet with the same header is read, others are listed. */
+const DHIS_COLS = [['PMTCT_STAT_D', 'Nouvelles CPN1 (HIV 1.11 D)'], ['PMTCT_STAT_N', 'Statut VIH connu en CPN (HIV 1.11 N)'],
+  ['PMTCT_ART', 'FE VIH+ sous ARV (HIV 1.7 N)'], ['HTS_TST', 'Testés (HTS_TST)'], ['HTS_POS', 'Positifs (HTS_POS)'],
+  ['TX_NEW', 'Mis sous TARV (TX_NEW)'], ['FILE_ACTIVE', 'File active (HIV 1.6 / TX_CURR)']];
+function dhisParse(sheets){
+  const out = {m:{}, used:[], skipped:[], unknown:[], rows:0}, unk = new Set();
+  const site = {}; (DB.d.sites || []).forEach(s => { site[damaKey(s.facility)] = s.id; });
+  const want = {}; DHIS_COLS.forEach(([id, l]) => { want[damaKey(l)] = id; });
+  const n = v => v == null || v === '' || isNaN(+v) ? null : +v;
+  const ymOf = v => typeof v === 'number' ? new Date(Math.round((v - 25569) * 864e5)).toISOString().slice(0, 7) : String(v || '').trim().slice(0, 7);
+  sheets.forEach(sh => {
+    const hi = sh.rows.findIndex(r => r && r.some(c => /^indicateur$/i.test(String(c || '').trim())) && r.some(c => /^dhis2 total$/i.test(String(c || '').trim())));
+    if(hi < 0) return out.skipped.push(sh.name);
+    const h = {}; sh.rows[hi].forEach((c, i) => { if(c != null) h[String(c).trim().toLowerCase()] = i; });
+    const iF = h['formation sanitaire'], iM = h['mois'], iI = h['indicateur'], iP = h['fosa du projet'], iT = h['dhis2 total'], iU = h['dhis2 < 15 ans'], iO = h['dhis2 15 ans et +'];
+    if([iF, iM, iI].some(x => x === undefined)) return out.skipped.push(sh.name);
+    out.used.push(sh.name);
+    sh.rows.slice(hi + 1).forEach(r => {
+      if(!r) return; const ind = want[damaKey(r[iI])], t = n(r[iT]);
+      if(!ind || t == null || (iP !== undefined && !/^oui$/i.test(String(r[iP] || '').trim()))) return;
+      const sid = site[damaKey(r[iF])]; if(!sid) return unk.add(String(r[iF]));
+      const ym = ymOf(r[iM]); if(!/^\d{4}-\d{2}$/.test(ym)) return;
+      const x = (out.m[ym] = out.m[ym] || {})[sid] = out.m[ym][sid] || {};
+      x[ind] = [n(r[iU]), n(r[iO]), t]; out.rows++;
+    });
+  });
+  out.unknown = [...unk]; return out;
+}
+let DHIS_UP = null;   /* {file, p:dhisParse result} waiting for the administrator's go */
+async function dhisRead(file){
+  const L = LANG === 'fr'; if(!file) return;
+  toast(L ? 'Lecture du fichier…' : 'Reading the file…', 3000); await new Promise(r => setTimeout(r, 50));
+  try{ DHIS_UP = {file:file.name, p:dhisParse(xlsxSheets(new Uint8Array(await file.arrayBuffer())))}; }
+  catch(e){ DHIS_UP = null; toast(L ? 'Fichier illisible : choisissez le classeur .xlsx DHIS2' : 'Unreadable file: choose the DHIS2 .xlsx workbook', 5000); }
+  render();
+}
+/* each DQA with the months of its period found in the upload */
+function dhisTargets(p){
+  return fmForms().filter(dqaIs).map(f => { const m = {};
+    (((f.layout || {}).period || {}).months || []).forEach(ym => { if(p.m[ym]) m[ym] = p.m[ym]; });
+    return {f, m}; }).filter(t => Object.keys(t.m).length);
+}
+function dhisImport(){
+  const L = LANG === 'fr'; if(!DHIS_UP || (me() || {}).role !== 'ADMIN') return;
+  const ts = dhisTargets(DHIS_UP.p); if(!ts.length) return toast(L ? 'Aucun mois ne correspond à une DQA' : 'No month matches a DQA', 4000);
+  ts.forEach(t => dqaFeedAttach(t.f, 'dhis2', t.m, DHIS_UP.file));
+  DB.save(); DHIS_UP = null;
+  toast('✓ ' + (L ? 'DHIS2 importé : les pages DQA se remplissent à leur ouverture' : 'DHIS2 imported: DQA pages fill in when opened'), 4500); render();
+}
+function plnDhis(L){
+  const done = fmForms().filter(f => dqaIs(f) && (f.layout || {}).dhis2).map(f => `<div class="tm-it small"><b>${esc(f.title)}</b> · ${esc(Object.keys(f.layout.dhis2.m || {}).sort().join(', '))}
+      <div class="xs muted">${esc(f.layout.dhis2.file || '')} · ${esc(f.layout.dhis2.by || '')} · ${esc(new Date(f.layout.dhis2.at).toLocaleString(L ? 'fr-FR' : 'en-GB'))}</div></div>`).join('');
+  let prev = '';
+  if(DHIS_UP){ const p = DHIS_UP.p, ts = dhisTargets(p), yms = Object.keys(p.m).sort();
+    const nSites = new Set(yms.flatMap(ym => Object.keys(p.m[ym]))).size;
+    prev = `<div class="tm-it small">${L ? 'Feuille(s) lue(s) : ' : 'Sheet(s) read: '}<b>${esc(p.used.join(', ') || '—')}</b>
+        ${p.skipped.length ? `<div class="xs muted">${L ? 'Autres feuilles (ignorées) : ' : 'Other sheets (skipped): '}${esc(p.skipped.join(', '))}</div>` : ''}
+        <div>${yms.length ? esc(yms[0] + ' → ' + yms[yms.length - 1]) : '—'} · <span class="chip ${nSites ? 'g' : 'r'}">${nSites} ${L ? 'formation(s) reconnue(s)' : 'facilit(ies) matched'}</span></div>
+        ${p.unknown.length ? `<div class="xs" style="color:var(--warn)">${L ? 'FOSA du projet absentes du registre (ignorées) : ' : 'Project facilities not in the register (skipped): '}${esc(p.unknown.join(' · '))}</div>` : ''}</div>
+      ${ts.length ? ts.map(t => `<div class="tm-it small">→ <b>${esc(t.f.title)}</b> : ${esc(Object.keys(t.m).sort().join(', '))}</div>`).join('')
+        : `<div class="banner b-warn xs">${L ? 'Aucun mois du fichier ne tombe dans la période d\'une DQA.' : 'No month of the file falls in a DQA period.'}</div>`}`; }
+  return `<div class="card"><h3 style="margin:0 0 4px">${L ? 'Import DHIS2' : 'DHIS2 import'}</h3>
+      <p class="small muted" style="margin:0 0 8px">${L
+        ? 'Chargez l\'export DHIS2 « Données par âge » (une ligne par FOSA, mois et indicateur). Seule sa colonne DHIS2 est lue : le DAMA vient du classeur DAMA ci-dessus. Il remplit la colonne DHIS2 des pages DQA pour les mois de leur période : PMTCT_STAT_D, PMTCT_STAT_N, PMTCT_ART, HTS_TST, HTS_POS, TX_NEW et la file active. Seules les cases vides sont remplies ; un nouvel envoi ajoute ou remplace des mois.'
+        : 'Upload the DHIS2 "Données par âge" export (one row per facility, month and indicator). Only its DHIS2 columns are read: DAMA comes from the DAMA workbook above. It fills the DHIS2 column of the DQA pages for the months of their period: PMTCT_STAT_D, PMTCT_STAT_N, PMTCT_ART, HTS_TST, HTS_POS, TX_NEW and the active file. Only empty cells are filled; a new upload adds or replaces months.'}</p>
+      <input type="file" accept=".xlsx" onchange="dhisRead(this.files[0])">
+      ${prev ? `<div style="margin-top:8px">${prev}</div><div class="row" style="gap:6px;margin-top:8px">
+        <button class="btn" onclick="dhisImport()">⇪ ${L ? 'Importer' : 'Import'}</button><button class="btn sec" onclick="DHIS_UP=null;render()">${L ? 'Annuler' : 'Cancel'}</button></div>` : ''}
+      ${done ? `<div style="margin-top:8px"><b class="small">${L ? 'Déjà importé' : 'Already imported'}</b>${done}</div>` : ''}</div>`;
 }
 /* one site-month's DAMA figure for a DQA indicator, [<15, 15+, total], or null */
 function dqaDamaVal(dm, ym, sid, id){
@@ -16482,31 +16564,38 @@ function dqaDamaVal(dm, ym, sid, id){
   if(id === 'TX_CURR') return x.FILE_ACTIVE && x.A1 ? x.FILE_ACTIVE.map((v, i) => v + x.A1[i]) : null;
   return x[id] || null;
 }
-/* Fill the page's empty DAMA cells (and the header's active file) once per upload. */
+/* the uploaded sources: column on the page, key in the layout, stamp on the page */
+const DQA_FEEDS = [['DAMA', 'dama', 'damaAt'], ['DHIS2', 'dhis2', 'dhisAt']];
+/* Fill the page's empty DAMA and DHIS2 cells (and the header's active file, from DAMA) once per upload. */
 function dqaDamaFill(f, sid){
-  const dm = (f.layout || {}).dama; if(!dm || !dm.m) return;
-  const e0 = fmEntry(f.id, sid), yms = (f.layout.period || {}).months || [];
-  if(e0 && (hubSettled(e0) || (e0.data || {}).damaAt === dm.at)) return;
-  if(!fmMayFill(f, sid) || (String(f.status) !== 'OPEN' && !DEMO) || !yms.some(ym => (dm.m[ym] || {})[sid])) return;
+  const Lo = f.layout || {}, e0 = fmEntry(f.id, sid), yms = (Lo.period || {}).months || [];
+  if(e0 && hubSettled(e0)) return;
+  const todo = DQA_FEEDS.filter(([, k, st]) => { const dm = Lo[k];
+    return dm && dm.m && !(e0 && (e0.data || {})[st] === dm.at) && yms.some(ym => (dm.m[ym] || {})[sid]); });
+  if(!todo.length || !fmMayFill(f, sid) || (String(f.status) !== 'OPEN' && !DEMO)) return;
   const e = dqaTouch(f.id, sid), d = e.data;
-  dqaInds(f).forEach(ind => {
-    if(!dqaSrcs(e, ind).includes('DAMA') || ((d.v || {})[ind.id] || {}).na) return;
-    const at = ym => dqaDamaVal(dm, ym, sid, ind.id);
-    dqaRows(f, ind, e).forEach(m => {
-      let val = null;
-      if(ind.per){ const all = yms.map(at); if(all.every(Boolean)) val = all.reduce((s, x) => s.map((v, i) => v + x[i])); }   /* the whole period or nothing */
-      else val = at(yms[m]);
-      if(!val) return;
-      const v = d.v[ind.id] = Object.assign({}, d.v[ind.id]);
-      (ind.age ? [['u15', 0], ['o15', 1]] : [['all', 2]]).forEach(([a, i]) => {
-        const c = v[m + '|' + a] = Object.assign({}, v[m + '|' + a]); if(c.DAMA === undefined) c.DAMA = String(val[i]); });
+  todo.forEach(([src, k, st]) => { const dm = Lo[k];
+    dqaInds(f).forEach(ind => {
+      if(!dqaSrcs(e, ind).includes(src) || ((d.v || {})[ind.id] || {}).na) return;
+      const at = ym => dqaDamaVal(dm, ym, sid, ind.id);
+      dqaRows(f, ind, e).forEach(m => {
+        let val = null;
+        if(ind.per){ const all = yms.map(at); if(all.every(Boolean)) val = all.reduce((s, x) => s.map((v, i) => v + x[i])); }   /* the whole period or nothing */
+        else val = at(yms[m]);
+        if(!val) return;
+        const v = d.v[ind.id] = Object.assign({}, d.v[ind.id]);
+        (ind.age ? [['u15', 0], ['o15', 1]] : [['all', 2]]).forEach(([a, i]) => { if(val[i] == null) return;
+          const c = v[m + '|' + a] = Object.assign({}, v[m + '|' + a]); if(c[src] === undefined) c[src] = String(val[i]); });
+      });
     });
-  });
-  const last = yms.slice().reverse().map(ym => dqaDamaVal(dm, ym, sid, 'FILE_ACTIVE')).find(Boolean);
-  /* the header follows the newest upload unless somebody changed it by hand */
-  const fromDama = x => yms.some(ym => String((dqaDamaVal(dm, ym, sid, 'FILE_ACTIVE') || [])[2]) === String(x));
-  if(last && (dqaN((d.hd || {}).fa) == null || fromDama(d.hd.fa))) d.hd = Object.assign({}, d.hd, {fa:String(last[2])});
-  d.damaAt = dm.at; DB.save();
+    if(k === 'dama'){
+      const last = yms.slice().reverse().map(ym => dqaDamaVal(dm, ym, sid, 'FILE_ACTIVE')).find(Boolean);
+      /* the header follows the newest upload unless somebody changed it by hand */
+      const fromDama = x => yms.some(ym => String((dqaDamaVal(dm, ym, sid, 'FILE_ACTIVE') || [])[2]) === String(x));
+      if(last && (dqaN((d.hd || {}).fa) == null || fromDama(d.hd.fa))) d.hd = Object.assign({}, d.hd, {fa:String(last[2])});
+    }
+    d[st] = dm.at; });
+  DB.save();
 }
 /* the administrator's screen: Planning ▸ 6. DAMA */
 function plnDama(L){
@@ -17617,10 +17706,10 @@ function viewPlan(tab){
   if((me() || {}).role !== 'ADMIN') return '<div class="banner b-err">' + (L ? 'Réservé à l\'administrateur.' : 'Administrator only.') + '</div>';
   tab = ['plan', 'per', 'q', 'fac', 'ment', 'dama'].includes(tab) ? tab : 'plan';
   const tabs = [['plan', L ? '1. Formations du trimestre' : '1. Quarter facilities'], ['per', L ? '2. Périodes et cycles' : '2. Periods and cycles'],
-                ['q', L ? '3. Questions' : '3. Questions'], ['fac', L ? '4. Registre des formations' : '4. Facility register'], ['ment', L ? '5. Mentors / évaluateurs' : '5. Mentors / evaluators'], ['dama', L ? '6. Import DAMA' : '6. DAMA import']];
+                ['q', L ? '3. Questions' : '3. Questions'], ['fac', L ? '4. Registre des formations' : '4. Facility register'], ['ment', L ? '5. Mentors / évaluateurs' : '5. Mentors / evaluators'], ['dama', L ? '6. Import DAMA / DHIS2' : '6. DAMA / DHIS2 import']];
   const body = tab === 'per' ? `<div class="card"><h3 style="margin:0 0 4px">${L ? 'Trimestres — mentorat technique et DQA' : 'Quarters — technical mentorship and DQA'}</h3></div>${admTm()}
       <div class="card"><h3 style="margin:0 0 4px">${L ? 'Cycles — mentorat Cordos / Majors' : 'Cycles — Cordos / Majors mentorship'}</h3></div>${admCycles()}`
-    : tab === 'q' ? plnQuestions(L) : tab === 'fac' ? plnRegister(L) : tab === 'ment' ? plnMentors(L) : tab === 'dama' ? plnDama(L) : plnSelect(L);
+    : tab === 'q' ? plnQuestions(L) : tab === 'fac' ? plnRegister(L) : tab === 'ment' ? plnMentors(L) : tab === 'dama' ? plnDhis(L) + plnDama(L) : plnSelect(L);
   return `<div class="card"><button class="btn sec sm" onclick="go('#/maint')">‹ Maintenance</button>
     <h2 style="margin:8px 0 2px">${L ? 'Planification' : 'Planning'}</h2>
     <p class="small muted" style="margin:0">${L ? 'Tout ce qui prépare le travail de terrain, au même endroit : les périodes, les formations sanitaires à visiter et les instruments auxquels elles s\'appliquent, les questions, et le registre des formations sanitaires.' : 'Everything that prepares field work, in one place: periods, the facilities to visit and the instruments they apply to, questions, and the facility register.'}</p>
