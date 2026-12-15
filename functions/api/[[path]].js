@@ -58,8 +58,17 @@ export async function onRequest(ctx){
     if(path === 'admin') return await admin(db, env, request);
     if(path) return json({ok:false, error:'unknown path'}, 404);
 
-    const parameter = Object.fromEntries(url.searchParams);
-    if(parameter.action === 'here') return await here(db, env, parameter);
+    const parameter = Object.fromEntries(url.searchParams), act = parameter.action;
+    /* READS NEED A SIGNED-IN PHONE (v6.5.0). The shared token is public, so it cannot be
+       what lets the region's data out: a read names its account (uid) and carries that
+       phone's key (X-Device-Key header). READS_OPEN=1 in the environment reopens reads
+       at once, without a release, if the field ever needs it. */
+    const gate = request.method === 'GET' && parameter.token === env.TOKEN && env.READS_OPEN !== '1'
+      && (READ_SIGNED[act] || READ_STRIP[act]);
+    const signed = gate ? await signedIn(db, String(parameter.uid || ''), request.headers.get('X-Device-Key') || '') : true;
+    if(gate && READ_SIGNED[act] && !signed)
+      return json({ok:false, refused:true, needKey:true, error:'this phone is not signed in to the account — confirm the PIN with a network'});
+    if(act === 'here') return await here(db, env, parameter);
     let out;
     if(request.method === 'POST'){
       const contents = await request.text();
@@ -70,7 +79,7 @@ export async function onRequest(ctx){
       if(b && KEY_KINDS[b.kind] && b.token === env.TOKEN) out = await keyIssue(db, b, out);
     }else{
       out = await run(db, () => doGet({parameter, queryString:url.search.slice(1)}));
-      if(parameter.action === 'users') out = await rosterGuard(db, parameter, request.headers.get('X-Device-Key') || '', out);
+      if(!signed && READ_STRIP[act]) out = stripContacts(out, READ_STRIP[act]);
     }
     return new Response(out && out.getContent ? out.getContent() : JSON.stringify(out),
       {headers:Object.assign({'Content-Type':'application/json; charset=utf-8', 'Cache-Control':'no-store', 'Server-Timing':TIMING}, CORS)});
@@ -175,16 +184,20 @@ async function keyRefused(db, env, b){
   if(b.key && await db.prepare('SELECT 1 FROM devkeys WHERE uid = ? AND h = ?').bind(uid, await sha(b.key)).first()) return null;
   return {ok:false, refused:true, needKey:true, error:'this device is not signed in to this account — enter the PIN again, with a network'};
 }
-/* The roster's contact details (phone, e-mail, matricule, ID digits) go only to a device
-   signed in to the account that asks (its key); the shared token is public, so anybody
-   else gets names and roles only. An older app sends no key: its phone keeps the details
-   it already has, the roster merge never blanks a field. (v6.4.2) */
-async function rosterGuard(db, q, k, out){
-  const uid = String(q.uid || '');   /* the key travels in a header, never in the URL (logs) */
-  if(uid && k && await db.prepare('SELECT 1 FROM devkeys WHERE uid = ? AND h = ?').bind(uid, await sha(k)).first()) return out;
+/* Reads that hand out the region's work need a signed-in phone; reads a phone needs before
+   it is signed in (its own state, the accounts and posts it may choose from) answer without
+   contact details (phone, e-mail, matricule, ID digits). A phone's merge never blanks a field
+   it already holds. (v6.5.0) */
+const READ_SIGNED = {data:1, pull:1, taken:1, here:1};
+const READ_STRIP = {users:'users', slots:'slots', find:'found', userstate:'user'};
+async function signedIn(db, uid, k){
+  return !!(uid && k && await db.prepare('SELECT 1 FROM devkeys WHERE uid = ? AND h = ?').bind(uid, await sha(k)).first());
+}
+function stripContacts(out, field){
   let j; try{ j = JSON.parse(out.getContent()); }catch(e){ return out; }
-  if(!j || !Array.isArray(j.users)) return out;
-  j.users = j.users.map(u => Object.assign({}, u, {phone:'', email:'', matricule:'', idLast:''}));
+  if(!j || !j[field]) return out;
+  const cut = u => u && typeof u === 'object' ? Object.assign({}, u, {phone:'', email:'', matricule:'', idLast:''}) : u;
+  j[field] = Array.isArray(j[field]) ? j[field].map(cut) : cut(j[field]);
   j.redacted = true;
   return {getContent:() => JSON.stringify(j)};
 }

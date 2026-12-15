@@ -1140,7 +1140,7 @@ tbody tr:hover{background:var(--brand-tint)}
    NACC powered by ICAP Global Health  © 2025-2026
    ===================================================================== */
 const SHEET_ID = '1tmejPIhf6L2mkL7CkZZ_0Sllcz8-So96Qh4v-SewqAo';
-const APP_VERSION = '5.28.2';
+const APP_VERSION = '5.29.0';
 /* The public dashboard. A separate, online-only page: nothing of it is downloaded
    to a phone. Central level can override this per console in Réglages. */
 /* Relative on purpose. dashboard.html sits beside index.html, so this
@@ -4683,7 +4683,12 @@ function syncCard(){
     : n ? (L?`${n} élément(s) en attente d'envoi`:`${n} item(s) waiting to be sent`)
           + (np ? (L?` — dont ${np} mis de côté (refusé par le serveur)`:` — ${np} set aside (refused by the server)`) : '')
         : (L?'Tout est envoyé au serveur':'Everything has been sent to the server');
+  const kn = c.keyNeed && me() && !keyOf(me().id);
   return `<div class="card tight">
+    ${kn ? `<div class="banner b-warn" style="margin:0 0 6px">🔑 ${L
+      ? 'Ce téléphone doit confirmer votre code PIN auprès du serveur pour recevoir les données. Ce que vous saisissez continue d\'être envoyé.'
+      : 'This phone must confirm your PIN with the server to receive data. What you enter is still being sent.'}
+      <div style="margin-top:6px"><button class="btn sm" onclick="keyAsk()">${L ? 'Confirmer mon PIN' : 'Confirm my PIN'}</button></div></div>` : ''}
     <div class="spread">
       <div style="min-width:0">
         <div class="banner ${cls}" style="margin:0">${!c.api?'⚠':n?'⇅':'✓'} ${msg}</div>
@@ -4974,7 +4979,7 @@ async function refreshMyState(loud){
   if(!u || isSlot(u)) return;
   if(!api || !ONLINE){ if(loud) toast(T('offline')); return; }
   try{
-    const r=await fetch(api+'?action=userstate&token='+encodeURIComponent(apiToken())+'&uid='+encodeURIComponent(u.id));
+    const r=await keyedGet(api+'?action=userstate&token='+encodeURIComponent(apiToken())+'&uid='+encodeURIComponent(u.id));
     const j=await r.json();
     if(applyReset(j)) return;
     if(!j || !j.ok || !j.user){ if(loud) toast(LANG==='fr'?'Pas encore enregistré au niveau central':'Not yet recorded at central level'); return; }
@@ -5035,7 +5040,7 @@ async function refreshLocalAccounts(loud){
   let changed = 0;
   for(const u of mine){
     try{
-      const r = await fetch(api+'?action=userstate&token='+encodeURIComponent(apiToken())
+      const r = await keyedGet(api+'?action=userstate&token='+encodeURIComponent(apiToken())
         +'&uid='+encodeURIComponent(u.id));
       const j = await r.json();
       if(applyReset(j)) return changed;
@@ -5073,7 +5078,7 @@ async function refreshSlots(loud){
   if(!api || !ONLINE){ if(loud) toast(T('offline')); return 0; }
   let j=null;
   try{
-    const r=await fetch(api+'?action=slots&token='+encodeURIComponent(apiToken()));
+    const r=await keyedGet(api+'?action=slots&token='+encodeURIComponent(apiToken()));
     j=await r.json();
   }catch(e){ if(loud) toast(LANG==='fr'?'Serveur injoignable':'Server unreachable'); return 0; }
   if(applyReset(j)) return 0;
@@ -5090,8 +5095,12 @@ async function refreshSlots(loud){
      server and were invisible to the one person whose job is to fill them.
      The roster is kept separately: the sign-in screen reads the users, the console
      reads this. */
+  /* a phone not yet signed in gets the list without numbers: it keeps the number it had
+     for the same holder (v5.29.0) */
+  const was = {}; (DB.d.config.slotRoster || []).forEach(x => { was[x.id] = x; });
+  const keepPh = sl => j.redacted && was[sl.id] && was[sl.id].name === sl.name ? was[sl.id].phone || '' : '';
   DB.d.config.slotRoster = j.slots.map(sl => ({
-    id:sl.id, label:sl.label, role:sl.role, name:sl.name||'', phone:sl.phone||'',
+    id:sl.id, label:sl.label, role:sl.role, name:sl.name||'', phone:sl.phone||keepPh(sl),
     /* The level, the places and the job title. An older Code.gs sends none of these,
        and gradeOf() then reports the level that kind of post has always behaved at —
        so an administrator looking at this panel before the script is redeployed sees
@@ -5230,7 +5239,7 @@ async function checkMyAccount(uid){
 
   let j=null;
   try{
-    const r = await fetch(api+'?action=userstate&token='+encodeURIComponent(apiToken())
+    const r = await keyedGet(api+'?action=userstate&token='+encodeURIComponent(apiToken())
       +'&uid='+encodeURIComponent(u.id));
     j = await r.json();
   }catch(e){
@@ -5292,7 +5301,7 @@ async function findMyAccount(){
   box.innerHTML=`<p class="small muted">${L?'Recherche…':'Searching…'}</p>`;
   let j=null;
   try{
-    const r=await fetch(DB.d.config.api+'?action=find&token='+encodeURIComponent(apiToken())
+    const r=await keyedGet(DB.d.config.api+'?action=find&token='+encodeURIComponent(apiToken())
       +'&phone='+encodeURIComponent(digits));
     j=await r.json();
   }catch(e){}
@@ -5375,8 +5384,8 @@ async function refreshRoster(loud){
        accounts this console is answerable for and nothing else. Without the uid it
        would hand back all twenty districts' identity details to a cluster lead — the
        scoping would be in place everywhere except the one screen that shows people. */
-    const r=await fetch(api+'?action=users&token='+encodeURIComponent(apiToken())
-      +'&uid='+encodeURIComponent((me()||{}).id||''), {headers:{'X-Device-Key':keyOf((me()||{}).id)}});
+    const r=await keyedGet(api+'?action=users&token='+encodeURIComponent(apiToken())
+      +'&uid='+encodeURIComponent((me()||{}).id||''));
     const j=await r.json();
     if(applyReset(j)) return;
     if(!j || !j.ok || !Array.isArray(j.users)) { if(loud) toast('—'); return; }
@@ -6239,7 +6248,7 @@ async function siteAlreadyTaken(cycleId, siteId){
   const api=DB.d.config.api;
   if(!api || !ONLINE) return null;
   try{
-    const r=await fetch(api+'?action=taken&token='+encodeURIComponent(apiToken())
+    const r=await keyedGet(api+'?action=taken&token='+encodeURIComponent(apiToken())
       +'&cycleId='+encodeURIComponent(cycleId)+'&siteId='+encodeURIComponent(siteId));
     const j=await r.json();
     return (j && j.ok && j.taken) ? j : null;
@@ -10964,12 +10973,39 @@ function queue(kind, payload){
 function keys(){ const c = DB.d.config; return c.keys || (c.keys = {}); }
 function keyOf(uid){ return uid ? (keys()[uid] || '') : ''; }
 function keyDrop(uid){ if(uid && keys()[uid]){ delete keys()[uid]; DB.save(); } }
+/* A read from the server names the account (the uid in the URL, else whoever is signed in)
+   and carries that account's key in a header, never in the URL. The server refuses the
+   region's data to a phone without one. (v5.29.0) */
+/* the server would not take the PIN this phone holds (changed elsewhere): ask for it once */
+function keyAsk(){
+  const L = LANG === 'fr';
+  modal(L ? 'Confirmer mon PIN' : 'Confirm my PIN',
+    `<p class="small">${L ? 'Saisissez le code PIN de votre compte. Il faut du réseau.' : 'Type your account PIN. A network is needed.'}</p>
+     <input id="ka-pin" type="password" inputmode="numeric" autocomplete="off" maxlength="8">`,
+    `<button class="btn" onclick="keyAskGo()">${L ? 'Confirmer' : 'Confirm'}</button><button class="btn sec" onclick="closeModal()">${L ? 'Plus tard' : 'Later'}</button>`);
+}
+async function keyAskGo(){
+  const L = LANG === 'fr', u = me(), pin = (($('#ka-pin') || {}).value || '').trim();
+  if(!u || pin.length < 4) return toast(L ? 'Saisissez votre code PIN' : 'Enter your PIN');
+  const v = await pinCheck(u.id, pin);
+  if(v && v.locked) return toast(L ? 'Trop de tentatives. Réessayez dans ' + (v.waitMin || 15) + ' minute(s).' : 'Too many attempts. Try again in ' + (v.waitMin || 15) + ' minute(s).', 5000);
+  if(!v || !v.valid || !keyOf(u.id)) return toast(v && v.offline ? T('offline') : (L ? 'Code PIN refusé' : 'PIN refused'), 4000);
+  u.pin = pin; u.hasPin = true; delete (DB.d.config.keyNo || {})[u.id]; delete DB.d.config.keyNeed; DB.save();
+  closeModal(); toast('✓ ' + (L ? 'PIN confirmé' : 'PIN confirmed'), 2500); pullData(false, false).then(() => render());
+}
+function keyedGet(url){
+  const m = /[?&]uid=([^&]*)/.exec(url), id = m ? decodeURIComponent(m[1]) : ((me() || {}).id || '');
+  if(!m && id) url += '&uid=' + encodeURIComponent(id);
+  return fetch(url, {headers:{'X-Device-Key':keyOf(id)}});
+}
 function keyKeep(uid, j){
   if(j && j.key && uid){ keys()[uid] = j.key; DB.save(); }
   return j;
 }
 function keyOn(){ return !DEMO && !verLt(String((DB.d.config || {}).serverVersion || ''), '6.1.0'); }
-async function keyEnsure(){
+/* the round asks for messages, data and sending at once: one key request serves all three */
+function keyEnsure(){ return keyEnsure._p || (keyEnsure._p = keyEnsure1().finally(() => { keyEnsure._p = null; })); }
+async function keyEnsure1(){
   const u = me(), api = DB.d.config.api;
   if(!u || !u.pin || keyOf(u.id) || !keyOn() || !ONLINE || !api) return;
   /* a PIN the server refused is not tried again: each refusal counts towards the lock */
@@ -11061,8 +11097,9 @@ async function syncNow(quiet){
 }
 async function pullRemote(){
   const api=DB.d.config.api; if(!api||!ONLINE) return;
+  try{ await keyEnsure(); }catch(e){}
   try{
-    const res=await fetch(api+'?action=pull&token='+encodeURIComponent(apiToken()));
+    const res=await keyedGet(api+'?action=pull&token='+encodeURIComponent(apiToken()));
     const j=await res.json();
     if(j && j.ok){
       /* The conversations FIRST. A message whose thread this phone does not have is
@@ -11281,15 +11318,19 @@ async function pullData(full, deep){
   if(isMentor() && !DB.d.config.mentorShare){ deep = true; DB.d.config.mentorShare = 1; }
   const since = deep ? 0 : (DB.d.config.lastData || 0);
   let j;
+  try{ await keyEnsure(); }catch(e){}
   try{
     /* The account is named on the pull so the server can decide who may be
        sent a drawn signature. It decides; the app only asks. */
-    const res = await fetch(api+'?action=data&token='+encodeURIComponent(apiToken())
+    const res = await keyedGet(api+'?action=data&token='+encodeURIComponent(apiToken())
       +'&since='+since+(full?'&full=1':'')
       +'&uid='+encodeURIComponent((me()||{}).id||''));
     j = await res.json();
   }catch(e){ return {changed:0, error:String(e)}; }
   if(j && j.ok===false && /bad token/i.test(String(j.error||''))) return {changed:0, badToken:true};
+  /* v5.29.0: the region's data goes only to a phone signed in to its account */
+  if(j && j.needKey){ keyDrop((me()||{}).id||''); DB.d.config.keyNeed = Date.now(); DB.save(); return {changed:0, needKey:true, error:j.error}; }
+  if(DB.d.config.keyNeed){ delete DB.d.config.keyNeed; DB.save(); }
   if(!j || !j.ok) return {changed:0, error:(j&&j.error)||'?'};
   /* An old Code.gs does not know the word "data": it falls through to its generic reply,
      which still says ok:true. The app then found no supervisions and cheerfully reported
@@ -13026,7 +13067,7 @@ async function hereTick(){
   HERE_T = Date.now();
   const u = me() || {}, id = HERE.id;
   try{
-    const r = await fetch(DB.d.config.api + '?action=here&token=' + encodeURIComponent(apiToken()) + '&entry=' + encodeURIComponent(id)
+    const r = await keyedGet(DB.d.config.api + '?action=here&token=' + encodeURIComponent(apiToken()) + '&entry=' + encodeURIComponent(id)
       + '&uid=' + encodeURIComponent(u.id || '') + '&name=' + encodeURIComponent(u.name || ''));
     const j = await r.json();
     if(!j.ok || !HERE || HERE.id !== id) return;
