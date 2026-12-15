@@ -17,7 +17,7 @@ import {configure, freshRequest, FN} from '../_lib/server.js';
 const {doGet, doPost} = FN;
 
 const CORS = {'Access-Control-Allow-Origin':'*', 'Access-Control-Allow-Methods':'GET, POST, OPTIONS',
-              'Access-Control-Allow-Headers':'Content-Type', 'Access-Control-Max-Age':'86400'};
+              'Access-Control-Allow-Headers':'Content-Type, X-Device-Key', 'Access-Control-Max-Age':'86400'};
 const json = (o, status) => new Response(JSON.stringify(o), {status:status || 200,
   headers:Object.assign({'Content-Type':'application/json; charset=utf-8', 'Cache-Control':'no-store'}, CORS)});
 
@@ -70,7 +70,7 @@ export async function onRequest(ctx){
       if(b && KEY_KINDS[b.kind] && b.token === env.TOKEN) out = await keyIssue(db, b, out);
     }else{
       out = await run(db, () => doGet({parameter, queryString:url.search.slice(1)}));
-      if(parameter.action === 'users') out = await rosterGuard(db, parameter, out);
+      if(parameter.action === 'users') out = await rosterGuard(db, parameter, request.headers.get('X-Device-Key') || '', out);
     }
     return new Response(out && out.getContent ? out.getContent() : JSON.stringify(out),
       {headers:Object.assign({'Content-Type':'application/json; charset=utf-8', 'Cache-Control':'no-store', 'Server-Timing':TIMING}, CORS)});
@@ -179,8 +179,8 @@ async function keyRefused(db, env, b){
    signed in to the account that asks (its key); the shared token is public, so anybody
    else gets names and roles only. An older app sends no key: its phone keeps the details
    it already has, the roster merge never blanks a field. (v6.4.2) */
-async function rosterGuard(db, q, out){
-  const uid = String(q.uid || ''), k = String(q.key || '');
+async function rosterGuard(db, q, k, out){
+  const uid = String(q.uid || '');   /* the key travels in a header, never in the URL (logs) */
   if(uid && k && await db.prepare('SELECT 1 FROM devkeys WHERE uid = ? AND h = ?').bind(uid, await sha(k)).first()) return out;
   let j; try{ j = JSON.parse(out.getContent()); }catch(e){ return out; }
   if(!j || !Array.isArray(j.users)) return out;
