@@ -1140,7 +1140,7 @@ tbody tr:hover{background:var(--brand-tint)}
    NACC powered by ICAP Global Health  © 2025-2026
    ===================================================================== */
 const SHEET_ID = '1tmejPIhf6L2mkL7CkZZ_0Sllcz8-So96Qh4v-SewqAo';
-const APP_VERSION = '5.27.0';
+const APP_VERSION = '5.27.1';
 /* The public dashboard. A separate, online-only page: nothing of it is downloaded
    to a phone. Central level can override this per console in Réglages. */
 /* Relative on purpose. dashboard.html sits beside index.html, so this
@@ -16024,7 +16024,7 @@ const DQA_REGS = ['Registre assurance qualité', 'Registre Index Case Testing', 
 const DQA_COH = [['HTS_POS', 'HTS_TST'], ['HTS_INDEX_POS', 'HTS_INDEX'], ['PMTCT_NVP', 'PMTCT_COH_I'], ['PMTCT_STAT_N', 'PMTCT_STAT_D'], ['PMTCT_STAT_POS_NEW', 'PMTCT_STAT_N'], ['PMTCT_HEI_POS_2M', 'PMTCT_EID_2M'],
   ['PMTCT_HEI_POS_12M', 'PMTCT_EID_12M'], ['TB_STAT_N', 'TB_STAT_D'], ['TX_TB_CONF', 'TX_TB_D'], ['TX_TB_N', 'TX_TB_CONF'], ['TB_PREV_N', 'TB_PREV_D'], ['FILE_ACTIVE', 'TX_CURR']];
 /* The active file, verified on its own; TX_CURR stays active file + one month absent. (v5.27.0) */
-const DQA_FA = {id:'FILE_ACTIVE', g:'UPEC', l:'File active du dernier mois de la période (sans les absents d\'un mois)', age:true, stock:true};
+const DQA_FA = {id:'FILE_ACTIVE', g:'UPEC', l:'File active du mois le plus récent disponible (sans les absents d\'un mois)', age:true, stock:true};
 var DQA_SEED = {
   vf:{ok:[95, 105], warn:[90, 110]},
   sections:[
@@ -16081,7 +16081,7 @@ var DQA_SEED = {
     {id:'PrEP_CT', g:'PREV', l:'PrEP_CT : nombre de personnes déjà sous PrEP revenues pour au moins une visite de suivi au cours du mois'},
     {id:'TX_NEW', g:'UPEC', l:'Nombre total de nouvelles PVVIH mises sous ARV au cours du mois', age:true},
     DQA_FA,
-    {id:'TX_CURR', g:'UPEC', l:'TX_CURR du dernier mois de la période = file active du mois + absents d\'un mois', age:true, stock:true, parts:true},
+    {id:'TX_CURR', g:'UPEC', l:'TX_CURR du mois le plus récent disponible = file active du mois + absents d\'un mois', age:true, stock:true, parts:true},
     {id:'TX_TB_D', g:'UPEC', l:'Patients dépistés (screenés) TB+ à la FOSA (mois 1 à mois 3)', per:true, src:['MOH', 'DAMA']},
     {id:'TX_TB_CONF', g:'UPEC', l:'Patients confirmés TB+ à la FOSA (mois 1 à mois 3)', per:true, src:['MOH', 'DAMA']},
     {id:'TX_TB_N', g:'UPEC', l:'Patients confirmés TB+ ayant débuté un traitement antituberculeux (mois 1 à mois 3)', per:true, src:['MOH', 'DAMA']},
@@ -16117,9 +16117,21 @@ function dqaLvls(L){ return [['3', L ? 'Maîtrisé' : 'Mastered', L ? 'Fait corr
 const DQA_VF_TXT = 'VF (facteur de vérification) = nombre recompté dans le registre ÷ nombre rapporté × 100, pour chaque source et chaque mois.\n\nVert : 95 à 105 %. Orange : 90 à 110 %. Rouge : en dehors (sur-rapportage si moins de 100 %, sous-rapportage si plus de 100 %).\n\nQuand l\'indicateur est saisi par âge, le total = <15 + 15+ est calculé, et son VF aussi.\n\nVF du trimestre = moyenne des VF mensuels (méthode RDQA), pas le VF des totaux du trimestre.';
 /* the chosen months of the quarter, as indexes: only those are verified (no "M3" when two were chosen) */
 function dqaMi(f){ const n = ((((f || {}).layout || {}).period || {}).months || []).length || 3; return Array.from({length:n}, (_, i) => i); }
-/* a stock (TX_CURR) is read on the last month; a period count (TB, TPT, IIT, RTT) is entered once for the period */
+/* a period count (TB, TPT, IIT, RTT) is entered once for the period, on the last month;
+   a stock (active file, TX_CURR) is read on the most recent month available (dqaStockM) */
 function dqaOne(ind){ return !!(ind.stock || ind.per); }
-function dqaRows(f, ind){ const mi = dqaMi(f); return dqaOne(ind) ? [mi[mi.length - 1]] : mi; }
+function dqaRows(f, ind, e){ const mi = dqaMi(f); return ind.stock ? [dqaStockM(f, ind, e, mi)] : ind.per ? [mi[mi.length - 1]] : mi; }
+/* The page's own month once someone typed a figure for the indicator (so nothing typed ever moves),
+   else the latest month of the DAMA upload for this facility, else the last month. (v5.27.1) */
+function dqaStockM(f, ind, e, mi){
+  const v = ((dqaD(e).v || {})[ind.id]) || {};
+  const typed = c => Object.keys(c || {}).some(s => s !== 'DAMA' && c[s] != null && c[s] !== '');
+  const had = mi.filter(m => Object.keys(v).some(k => k.indexOf(m + '|') === 0 && typed(v[k])));
+  if(had.length) return had[had.length - 1];
+  const dm = (f.layout || {}).dama, yms = ((f.layout || {}).period || {}).months || [], sid = (e || {}).siteId;
+  const up = dm && sid ? mi.filter(m => (((dm.m || {})[yms[m]]) || {})[sid]) : [];
+  return up.length ? up[up.length - 1] : mi[mi.length - 1];
+}
 function dqaRowLab(f, ind, m, L){ return ind.per ? (L ? 'Période' : 'Period') : (tmMonths(f)[m] || ''); }
 /* one source's value for a month, one age or all ages added; null if nothing was entered */
 function dqaMonth(e, ind, m, src, age){
@@ -16128,7 +16140,7 @@ function dqaMonth(e, ind, m, src, age){
   (age ? [age] : dqaAges(ind)).forEach(a => { const x = dqaN(((v[m + '|' + a]) || {})[src]); if(x != null) t = (t || 0) + x; });
   return t;
 }
-function dqaQuarter(f, e, ind, src){ let t = null; dqaRows(f, ind).forEach(m => { const x = dqaMonth(e, ind, m, src); if(x != null) t = (t || 0) + x; }); return t; }
+function dqaQuarter(f, e, ind, src){ let t = null; dqaRows(f, ind, e).forEach(m => { const x = dqaMonth(e, ind, m, src); if(x != null) t = (t || 0) + x; }); return t; }
 function dqaVf(reg, rep){
   if(reg == null || rep == null) return null;
   if(rep === 0) return reg === 0 ? 100 : Infinity;
@@ -16136,7 +16148,7 @@ function dqaVf(reg, rep){
 }
 /* the quarter's factor: the average of the monthly factors, as in the RDQA */
 function dqaQVf(f, e, ind, src){
-  const ps = dqaRows(f, ind).map(m => dqaVf(dqaMonth(e, ind, m, 'REG'), dqaMonth(e, ind, m, src))).filter(p => p != null);
+  const ps = dqaRows(f, ind, e).map(m => dqaVf(dqaMonth(e, ind, m, 'REG'), dqaMonth(e, ind, m, src))).filter(p => p != null);
   if(!ps.length) return null;
   return ps.some(p => p === Infinity) ? Infinity : ps.reduce((a, b) => a + b, 0) / ps.length;
 }
@@ -16153,7 +16165,7 @@ function dqaPctTxt(p){ return p == null ? '—' : Math.round(p) + '%'; }
 /* months whose total factor is outside the acceptable band: the page asks why */
 function dqaOff(f, e, ind){
   const out = [];
-  dqaSrcs(e, ind).forEach(s => dqaRows(f, ind).forEach(m => {
+  dqaSrcs(e, ind).forEach(s => dqaRows(f, ind, e).forEach(m => {
     const p = dqaVf(dqaMonth(e, ind, m, 'REG'), dqaMonth(e, ind, m, s));
     if(p != null && dqaBand(f, p) !== 'g') out.push({s, m, p});
   }));
@@ -16162,7 +16174,7 @@ function dqaOff(f, e, ind){
 /* months where the reports themselves disagree (e.g. DHIS2 differs from the RMA): the page asks why */
 function dqaMis(f, e, ind){
   const out = [], ss = dqaSrcs(e, ind);
-  dqaRows(f, ind).forEach(m => { const vs = ss.map(s => [s, dqaMonth(e, ind, m, s)]).filter(x => x[1] != null);
+  dqaRows(f, ind, e).forEach(m => { const vs = ss.map(s => [s, dqaMonth(e, ind, m, s)]).filter(x => x[1] != null);
     if(new Set(vs.map(x => x[1])).size > 1) out.push({m, vs}); });
   return out;
 }
@@ -16172,7 +16184,7 @@ function dqaWorst(f, e, ind){
   return w;
 }
 function dqaVfBands(f, e){
-  return dqaInds(f).filter(i => !((dqaD(e).v || {})[i.id] || {}).na).flatMap(i => dqaSrcs(e, i).flatMap(s => dqaRows(f, i).map(m =>
+  return dqaInds(f).filter(i => !((dqaD(e).v || {})[i.id] || {}).na).flatMap(i => dqaSrcs(e, i).flatMap(s => dqaRows(f, i, e).map(m =>
     dqaBand(f, dqaVf(dqaMonth(e, i, m, 'REG'), dqaMonth(e, i, m, s)))))).filter(Boolean);
 }
 /* figures that cannot both be right, whichever source they come from */
@@ -16181,7 +16193,7 @@ function dqaCoh(f, e){
   dqaInds(f, true).forEach(i => { by[i.id] = i; });
   DQA_COH.forEach(([a, b]) => {
     const A = by[a], B = by[b]; if(!A || !B || A.off || B.off) return;
-    dqaRows(f, A).forEach(m => ['REG'].concat(dqaSrcs(e, A)).forEach(s => {
+    dqaRows(f, A, e).forEach(m => ['REG'].concat(dqaSrcs(e, A)).forEach(s => {
       const x = dqaMonth(e, A, m, s), y = dqaMonth(e, B, m, s);
       if(x != null && y != null && x > y) out.push(`${a} (${x}) > ${b} (${y}) · ${dqaRowLab(f, A, m, L)} · ${s === 'REG' ? (L ? 'registre' : 'register') : DQA_SRC[s] || s}`);
     }));
@@ -16308,7 +16320,7 @@ function dqaGaps(f, e){
   dqaInds(f).forEach(ind => {
     const v = (d.v || {})[ind.id] || {};
     if(v.na) return;
-    if(dqaRows(f, ind).some(m => dqaAges(ind).some(a => { const x = v[m + '|' + a] || {};
+    if(dqaRows(f, ind, e).some(m => dqaAges(ind).some(a => { const x = v[m + '|' + a] || {};
         return ind.parts ? dqaN(x.FA) == null || dqaN(x.A1) == null : dqaN(x.REG) == null; }))) out.push(ind.id + (L ? ' (recomptage)' : ' (recount)'));
     else if((dqaOff(f, e, ind).length || dqaMis(f, e, ind).length) && !String(v.why || '').trim()) out.push(ind.id + (L ? ' (écart à expliquer)' : ' (gap to explain)'));
     if(!v.miss || !v.out) out.push(ind.id + (L ? ' (contrôles des documents sources)' : ' (source document checks)'));
@@ -16455,7 +16467,8 @@ function damaImport(){
     (by[t.f.id] = by[t.f.id] || {f:t.f, m:{}}).m[t.ym] = s.data; });
   const ids = Object.keys(by); if(!ids.length) return toast(L ? 'Aucun mois ne correspond à une DQA' : 'No month matches a DQA', 4000);
   ids.forEach(id => { const {f, m} = by[id], old = (f.layout.dama || {}).m || {};
-    const inds = (f.layout.indicators || []).slice();
+    const seedL = id => (DQA_SEED.indicators.find(x => x.id === id) || {}).l;
+    const inds = (f.layout.indicators || []).map(i => i.stock && seedL(i.id) ? Object.assign({}, i, {l:seedL(i.id)}) : i);
     if(!inds.some(i => i.id === 'FILE_ACTIVE')){ const i = inds.findIndex(x => x.id === 'TX_CURR'); inds.splice(i < 0 ? inds.length : i, 0, Object.assign({src:['MOH', 'DAMA', 'DHIS2']}, DQA_FA)); }
     f.layout = Object.assign({}, f.layout, {indicators:inds, dama:{at:Date.now(), file:DAMA_UP.file, by:(me() || {}).name || '', m:Object.assign({}, old, m)}});
     f.version = (Number(f.version) || 1) + 1; f.layout.version = f.version;
@@ -16479,7 +16492,7 @@ function dqaDamaFill(f, sid){
   dqaInds(f).forEach(ind => {
     if(!dqaSrcs(e, ind).includes('DAMA') || ((d.v || {})[ind.id] || {}).na) return;
     const at = ym => dqaDamaVal(dm, ym, sid, ind.id);
-    dqaRows(f, ind).forEach(m => {
+    dqaRows(f, ind, e).forEach(m => {
       let val = null;
       if(ind.per){ const all = yms.map(at); if(all.every(Boolean)) val = all.reduce((s, x) => s.map((v, i) => v + x[i])); }   /* the whole period or nothing */
       else val = at(yms[m]);
@@ -16490,7 +16503,9 @@ function dqaDamaFill(f, sid){
     });
   });
   const last = yms.slice().reverse().map(ym => dqaDamaVal(dm, ym, sid, 'FILE_ACTIVE')).find(Boolean);
-  if(last && dqaN((d.hd || {}).fa) == null) d.hd = Object.assign({}, d.hd, {fa:String(last[2])});
+  /* the header follows the newest upload unless somebody changed it by hand */
+  const fromDama = x => yms.some(ym => String((dqaDamaVal(dm, ym, sid, 'FILE_ACTIVE') || [])[2]) === String(x));
+  if(last && (dqaN((d.hd || {}).fa) == null || fromDama(d.hd.fa))) d.hd = Object.assign({}, d.hd, {fa:String(last[2])});
   d.damaAt = dm.at; DB.save();
 }
 /* the administrator's screen: Planning ▸ 6. DAMA */
@@ -16609,7 +16624,7 @@ function viewDqaFill0(formId, sid){
         `<button class="btn sm ${ds.w === v ? '' : 'sec'}" ${dis} onclick="${put('desc.' + DQA_SV + '.w', K(v))}">${t}</button>`).join('')}</div>${txt('desc.' + DQA_SV + '.c', ds.c)}
       <div class="row" style="gap:6px;margin-top:10px">${mine.map(ind => {
         const v = (d.v || {})[ind.id] || {}, off = dqaOff(f, e, ind).length + dqaMis(f, e, ind).length;
-        const done = v.na || dqaRows(f, ind).every(m => dqaAges(ind).every(a => dqaN(((v[m + '|' + a]) || {}).REG) != null));
+        const done = v.na || dqaRows(f, ind, e).every(m => dqaAges(ind).every(a => dqaN(((v[m + '|' + a]) || {}).REG) != null));
         return `<button class="btn sm ${ind.id === DQA_IND ? '' : 'sec'}" onclick="DQA_IND=${K(ind.id)};render()">${esc(ind.id)} ${v.na ? '·' : done ? (off ? '⚠' : '✓') : ''}</button>`; }).join('')}</div></div>`;
     let tab = '';
     if(cur){
@@ -16621,9 +16636,9 @@ function viewDqaFill0(formId, sid){
             <span class="xs">= <b>${dqaN(((v[m + '|' + a]) || {}).REG) == null ? '—' : v[m + '|' + a].REG}</b></span></div>`
         : one(m, a, s, s);
       const chip = (m, a, s) => { const p = dqaVf(dqaMonth(e, cur, m, 'REG', a), dqaMonth(e, cur, m, s, a)); return s === 'REG' || p == null ? '' : ` <span class="chip ${dqaBand(f, p)}">${dqaVfTxt(p)}</span>`; };
-      const rows = dqaRows(f, cur).map(m => dqaAges(cur).map((a, ai) => `<tr><td>${ai ? '' : '<b>' + esc(dqaRowLab(f, cur, m, L)) + '</b>'}</td><td>${dqaAgeLab(a, L)}</td>${srcs.map(s => `<td style="white-space:nowrap">${inp(m, a, s)}${split ? chip(m, a, s) : chip(m, undefined, s)}</td>`).join('')}</tr>`).join('')
+      const rows = dqaRows(f, cur, e).map(m => dqaAges(cur).map((a, ai) => `<tr><td>${ai ? '' : '<b>' + esc(dqaRowLab(f, cur, m, L)) + '</b>'}</td><td>${dqaAgeLab(a, L)}</td>${srcs.map(s => `<td style="white-space:nowrap">${inp(m, a, s)}${split ? chip(m, a, s) : chip(m, undefined, s)}</td>`).join('')}</tr>`).join('')
         + (split ? `<tr class="dqa-tot"><td></td><td><b>Total</b></td>${srcs.map(s => { const t = dqaMonth(e, cur, m, s); return `<td style="white-space:nowrap"><b>${t == null ? '—' : t}</b>${chip(m, undefined, s)}</td>`; }).join('')}</tr>` : '')).join('');
-      const qrow = `<tr><td colspan="2"><b>${cur.stock ? (L ? 'Dernier mois' : 'Last month') : cur.per ? (L ? 'Période' : 'Period') : (L ? 'Trimestre' : 'Quarter')}</b></td>${srcs.map(s => {
+      const qrow = `<tr><td colspan="2"><b>${cur.stock ? (L ? 'Mois le plus récent' : 'Most recent month') : cur.per ? (L ? 'Période' : 'Period') : (L ? 'Trimestre' : 'Quarter')}</b></td>${srcs.map(s => {
         const t = dqaQuarter(f, e, cur, s), p = s === 'REG' ? null : dqaQVf(f, e, cur, s);
         return `<td style="white-space:nowrap"><b>${t == null ? '—' : t}</b>${s === 'REG' ? '' : ` <span class="chip ${dqaBand(f, p)}" title="${L ? 'moyenne des facteurs mensuels' : 'average of the monthly factors'}">VF ${dqaVfTxt(p)}</span>`}</td>`; }).join('')}</tr>`;
       const off = dqaOff(f, e, cur), mis = dqaMis(f, e, cur), need = off.length || mis.length;
@@ -16903,7 +16918,7 @@ function viewDqaReport(formId, sid){
       <div class="tw"><table class="small"><thead><tr><th>${L ? 'Indicateur' : 'Indicator'}</th><th>${L ? 'Mois' : 'Month'}</th><th>${L ? 'Recompté' : 'Recounted'}</th>${srcs.map(x => `<th>${esc(DQA_SRC[x] || x)}</th>`).join('')}<th>${L ? 'Docs absents' : 'Docs missing'}</th><th>${L ? 'Dates hors période' : 'Dates outside'}</th><th>${L ? 'Complétude' : 'Completeness'}</th></tr></thead><tbody>
       ${inds.map(ind => { const v = (d.v || {})[ind.id] || {};
         if(v.na) return `<tr><td><b>${esc(ind.id)}</b></td><td colspan="${srcs.length + 5}" class="muted">${L ? 'Non applicable au site' : 'Not applicable here'}</td></tr>`;
-        const rws = dqaRows(f, ind), cell = (m, s) => { const t = dqaMonth(e, ind, m, s), p = dqaVf(dqaMonth(e, ind, m, 'REG'), t);
+        const rws = dqaRows(f, ind, e), cell = (m, s) => { const t = dqaMonth(e, ind, m, s), p = dqaVf(dqaMonth(e, ind, m, 'REG'), t);
           return dqaSrcs(e, ind).indexOf(s) < 0 ? '<td class="muted">n/a</td>' : `<td>${t == null ? '—' : t} <span class="chip ${dqaBand(f, p)}">${dqaVfTxt(p)}</span></td>`; };
         const ages = m => (ind.parts ? `<div class="xs muted">${L ? 'File active + absents 1 mois : ' : 'Active file + 1 month absent: '}${dqaAges(ind).map(a => { const x = v[m + '|' + a] || {}; return (ind.age ? dqaAgeLab(a, L) + ' ' : '') + (x.FA || '—') + ' + ' + (x.A1 || '—'); }).join(' · ')}</div>` : '') + (ind.age ? `<div class="xs muted">${['u15', 'o15'].map(a => dqaAgeLab(a, L) + ' : ' + (dqaMonth(e, ind, m, 'REG', a) == null ? '—' : dqaMonth(e, ind, m, 'REG', a))).join(' · ')}</div>` : '');
         return rws.map((m, ri) => `<tr><td>${ri ? '' : `<b>${esc(ind.id)}</b><div class="xs muted">${esc(tmQ(f, ind.l || ''))}</div>`}</td><td>${esc(dqaRowLab(f, ind, m, L))}</td>
@@ -17023,7 +17038,7 @@ async function dqaXlsx(formId){
       vf.push([u.district, u.facility, ind.g || '', ind.id, dqaQuarter(f, e, ind, 'REG')].concat(
         srcs.map(s => dqaSrcs(e, ind).indexOf(s) < 0 ? '' : dqaQuarter(f, e, ind, s) == null ? '' : dqaQuarter(f, e, ind, s)),
         srcs.map(s => dqaSrcs(e, ind).indexOf(s) < 0 ? '' : r1(dqaQVf(f, e, ind, s))), [v.miss === '1' ? 'Oui' : v.miss === '0' ? 'Non' : '', v.out === '1' ? 'Oui' : v.out === '0' ? 'Non' : '', v.why || '']));
-      dqaRows(f, ind).forEach(m => dqaAges(ind).forEach(a => (ind.parts ? ['FA', 'A1'] : []).concat(['REG'], dqaSrcs(e, ind)).forEach(s => {
+      dqaRows(f, ind, e).forEach(m => dqaAges(ind).forEach(a => (ind.parts ? ['FA', 'A1'] : []).concat(['REG'], dqaSrcs(e, ind)).forEach(s => {
         const x = dqaN((v[m + '|' + a] || {})[s]); if(x != null) det.push([u.district, u.facility, ind.id, dqaRowLab(f, ind, m, L), dqaAgeLab(a, L), s, x]); })));
     });
     secs.forEach(sec => (sec.items || []).filter(it => !it.retired).forEach(it => sys.push([u.district, u.facility, it.id, tmQ(f, it.q)].concat(DQA_SVC.map(([sv]) => r1(dqaAns(e, it, sv))), [((d.a || {})[it.id] || {}).c || '']))));
