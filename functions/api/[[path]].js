@@ -63,8 +63,9 @@ export async function onRequest(ctx){
        what lets the region's data out: a read names its account (uid) and carries that
        phone's key (X-Device-Key header). READS_OPEN=1 in the environment reopens reads
        at once, without a release, if the field ever needs it. */
-    const gate = request.method === 'GET' && parameter.token === env.TOKEN && env.READS_OPEN !== '1'
-      && (READ_SIGNED[act] || READ_STRIP[act]);
+    /* fail closed: only GET reads and POST writes exist; the gate holds whatever the method or token */
+    if(request.method !== 'GET' && request.method !== 'POST') return json({ok:false, error:'method not allowed'}, 405);
+    const gate = env.READS_OPEN !== '1' && !!(READ_SIGNED[act] || READ_STRIP[act]);
     const signed = gate ? await signedIn(db, String(parameter.uid || ''), request.headers.get('X-Device-Key') || '') : true;
     if(gate && READ_SIGNED[act] && !signed)
       return json({ok:false, refused:true, needKey:true, error:'this phone is not signed in to the account — confirm the PIN with a network'});
