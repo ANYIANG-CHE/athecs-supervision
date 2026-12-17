@@ -19,7 +19,7 @@ var API_BASE = 'https://athecs.pages.dev/api';
  *   4. In the app: Console Super Utilisateur ▸ Paramètres ▸ paste the URL ▸ Save.
  */
 
-var SCRIPT_VERSION = '6.5.1';   // 6: the Cloudflare server   // the app checks this: a mismatch means an old deployment
+var SCRIPT_VERSION = '6.5.2';   // 6: the Cloudflare server   // the app checks this: a mismatch means an old deployment
 
 /* The version of index.html the region is supposed to be running. Every phone
    compares its own APP_VERSION against this on every single pull, and says so
@@ -4951,7 +4951,7 @@ function merge3(B, S, C, who, other){
 function pinKey(p){
   var id = String(p.uid || ''), pin = String(p.pin || '').trim();
   var cur = userRow(id);
-  if(!cur) return {ok:true, valid:false};
+  if(!cur) return {ok:true, valid:false, unknown:true};   /* the phone re-sends the enrolment, then asks again */
   if(String(cur['pin_hash'] || '')) return pinVerify({uid:id, pin:pin});
   if(!/^[0-9]{4,8}$/.test(pin)) return {ok:true, valid:false};
   var ush = sheet('USERS');

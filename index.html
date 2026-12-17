@@ -1140,7 +1140,7 @@ tbody tr:hover{background:var(--brand-tint)}
    NACC powered by ICAP Global Health  © 2025-2026
    ===================================================================== */
 const SHEET_ID = '1tmejPIhf6L2mkL7CkZZ_0Sllcz8-So96Qh4v-SewqAo';
-const APP_VERSION = '5.30.1';
+const APP_VERSION = '5.30.2';
 /* The public dashboard. A separate, online-only page: nothing of it is downloaded
    to a phone. Central level can override this per console in Réglages. */
 /* Relative on purpose. dashboard.html sits beside index.html, so this
@@ -1508,6 +1508,7 @@ function athecsRepair(){
     var app = document.getElementById('app');
     if(!app || app.getAttribute('data-boot') !== '1') return;   /* render() ran: nothing to do */
     app.removeAttribute('data-boot');
+    try{ paint._last = ""; }catch(e){}
     app.innerHTML =
       '<div style="max-width:440px;margin:0 auto;padding:48px 24px;'
       + 'font:16px/1.55 system-ui,sans-serif;color:#0F1723">'
@@ -1539,6 +1540,7 @@ window.addEventListener('error', function(ev){
   try{
     const app=document.getElementById('app');
     if(app && app.innerHTML.length < 50){
+      try{ paint._last = ''; }catch(e){}
       app.innerHTML = '<div style="padding:20px;font:14px system-ui">'
        + '<h2 style="color:#B3261E">Erreur au démarrage / Startup error</h2>'
        + '<p style="font-size:13px">Signalez ce message à l\'administrateur :</p>'
@@ -3045,11 +3047,18 @@ function paint(html, key, r){
      can tell "still opening" from "opened". Painting is what clears it. */
   const app = $('#app');
   if(app && app.hasAttribute('data-boot')) app.removeAttribute('data-boot');
-  const typed = p.same && app ? keepTyped(app) : null;
-  app.innerHTML = shell(html, key);
-  if(typed) try{ putTyped(app, typed); }catch(e){}
-  restorePlace(p);
-  if(document.querySelector('.rep-doc')) try{ repFit(); }catch(e){}
+  /* The background round repaints every 25 s: identical markup is not rebuilt (the screen "shaking"),
+     and a rebuilt screen keeps its opened sections. (v5.30.2) */
+  const out = shell(html, key);
+  if(!(p.same && out === paint._last)){
+    const typed = p.same && app ? keepTyped(app) : null;
+    const folds = p.same && app ? [...app.querySelectorAll('details')].map(d => d.open) : null;
+    app.innerHTML = paint._last = out;
+    if(folds){ const ds = app.querySelectorAll('details'); if(ds.length === folds.length) ds.forEach((d, i) => { d.open = folds[i]; }); }
+    if(typed) try{ putTyped(app, typed); }catch(e){}
+    restorePlace(p);
+    if(document.querySelector('.rep-doc')) try{ repFit(); }catch(e){}
+  }
   if(typeof afterRender==='function') afterRender(r, p.same);
   /* AN UNFINISHED ACTIVATION SURVIVES EVERY REPAINT.                   (v5.6.5)
      forcePinChange() used to paint the modal once. Anything that redrew afterwards —
@@ -4982,6 +4991,7 @@ async function refreshMyState(loud){
     const r=await keyedGet(api+'?action=userstate&token='+encodeURIComponent(apiToken())+'&uid='+encodeURIComponent(u.id));
     const j=await r.json();
     if(applyReset(j)) return;
+    if(j && j.ok && !j.user) enrolResend(u);
     if(!j || !j.ok || !j.user){ if(loud) toast(LANG==='fr'?'Pas encore enregistré au niveau central':'Not yet recorded at central level'); return; }
     const s=j.user, before=userStatus(u);
     const st=normStatus(s.status);
@@ -5250,6 +5260,7 @@ async function checkMyAccount(uid){
                               :'The server answered with an error. Call a super user:\n\n'+admins);
   if(applyReset(j)) return;
 
+  if(!j.user && enrolResend(u)) setTimeout(() => refreshMyState(false), 8000);
   if(!j.user) return say(L
     ?'Votre demande n\'est pas encore arrivée au niveau central.\n\nElle est enregistrée sur ce téléphone et partira toute seule à la prochaine connexion réseau. N\'enrôlez pas une deuxième fois.\n\nAdministrateurs :\n'+admins
     :'Your request has not reached central level yet.\n\nIt is stored on this phone and will leave by itself at the next network connection. Do not enrol a second time.\n\nAdministrators:\n'+admins);
@@ -5456,6 +5467,14 @@ function pushUser(u){
   if(!u) return;
   if(isSlot(u)) return;
   queue('user', u);
+}
+/* The server answered and holds no such account, but this phone does, still pending: its enrolment
+   never arrived (or was lost). Send it again, once per session, unless one is already waiting. (v5.30.2) */
+function enrolResend(u){
+  if(!u || isSlot(u) || userStatus(u) !== U_PENDING || (enrolResend._done || (enrolResend._done = {}))[u.id]) return false;
+  if((DB.d.outbox || []).some(o => o.kind === 'user' && o.payload && o.payload.id === u.id)) return false;
+  enrolResend._done[u.id] = 1; delete (DB.d.config.keyNo || {})[u.id];
+  pushUser(u); audit('ENROL_RESEND', 'user', u.name || u.id); return true;
 }
 
 function approveUser(uid){
@@ -11002,7 +11021,9 @@ function keyKeep(uid, j){
   if(j && j.key && uid){ keys()[uid] = j.key; DB.save(); }
   return j;
 }
-function keyOn(){ return !DEMO && !verLt(String((DB.d.config || {}).serverVersion || ''), '6.1.0'); }
+/* a phone enrolled since v5.29 never pulled, so never learned the server version: the server's own
+   "sign in first" answer (keyNeed) proves keys are on, or the phone would never ask for one (v5.30.2) */
+function keyOn(){ return !DEMO && (!!(DB.d.config || {}).keyNeed || !verLt(String((DB.d.config || {}).serverVersion || ''), '6.1.0')); }
 /* the round asks for messages, data and sending at once: one key request serves all three */
 function keyEnsure(){ return keyEnsure._p || (keyEnsure._p = keyEnsure1().finally(() => { keyEnsure._p = null; })); }
 async function keyEnsure1(){
@@ -11015,7 +11036,7 @@ async function keyEnsure1(){
     body:JSON.stringify({token:apiToken(), uid:u.id, kind:'pinKey', id:'PK-'+Date.now(), payload:{uid:u.id, pin:String(u.pin)}})});
   const j = keyKeep(u.id, await r.json());
   if(j && j.valid){ u.hasPin = true; delete no[u.id]; }
-  else if(j && j.ok && !j.locked) no[u.id] = u.pin;
+  else if(j && j.ok && !j.locked && !j.unknown) no[u.id] = u.pin;   /* an account the server lacks is re-sent, then asked again */
   DB.save();
 }
 async function syncNow(quiet){
@@ -11974,6 +11995,7 @@ function bootFailed(e){
     var app = document.getElementById('app'); if(!app) return;
     app.removeAttribute('data-boot');
     var fr = (function(){ try{ return localStorage.getItem('ath_lang') !== 'en'; }catch(x){ return true; } })();
+    try{ paint._last = ''; }catch(e){}
     app.innerHTML = '<div style="max-width:460px;margin:40px auto;padding:20px;font:15px/1.55 system-ui,sans-serif">'
       + '<h2 style="margin:0 0 8px">' + (fr ? 'Un écran n\u2019a pas pu s\u2019afficher' : 'A screen could not be drawn') + '</h2>'
       + '<p style="margin:0 0 12px">' + (fr ? 'Rien n\u2019est perdu : vos données restent sur cet appareil.'
@@ -12295,8 +12317,9 @@ autoApply._go = () => { try{ location.reload(); }catch(e){} };
 /* Sits under the top bar, on every screen, for as long as the phone is behind.
    Two versions of it, because the two situations above deserve two different
    sentences: one is an announcement, the other is a request. */
+var UPD_HIDE = '';   /* the version whose Install was pressed: its line is gone for this session (v5.30.2) */
 function updateBanner(){
-  const v = updateDue(); if(!v) return '';
+  const v = updateDue(); if(!v || v === UPD_HIDE) return '';
   const L = LANG==='fr';
   if(UPDATE_READY) return `<div class="wrap" style="padding-bottom:0">
     <div class="banner b-ok" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
@@ -12371,6 +12394,7 @@ async function forceUpdate(){
   if(!ONLINE){ return toast(L?'Pas de réseau — la mise à jour a besoin du réseau une fois.'
                              :'No network — the update needs a network once.'); }
   closeModal();
+  const want = updateDue(); UPD_HIDE = want; try{ render(); }catch(e){}
   toast(L?'Mise à jour…':'Updating…', 9000);
   /* This never touches localStorage: the enrolment, the PIN and every unsent
      supervision live there and must survive every update untouched. */
@@ -12378,9 +12402,14 @@ async function forceUpdate(){
 
   const res = await swRefresh();
   if(res && res.ok === false){
+    UPD_HIDE = ''; try{ render(); }catch(e){}   /* the line comes back, so it can be pressed again */
     return toast(L?'Le serveur n\'a pas répondu — rien n\'a changé, réessayez avec du réseau.'
                   :'The server did not answer — nothing changed, try again with a network.', 6000);
   }
+  /* the address itself still serves this version (a host not rebuilt yet): reloading changes nothing */
+  if(res && res.ok && res.version && want && !verLt(APP_VERSION, res.version))
+    return toast(L?'Cette adresse sert encore la v'+res.version+'. La v'+want+' s\'installera d\'elle-même dès qu\'elle sera en ligne.'
+                  :'This address still serves v'+res.version+'. v'+want+' installs by itself once it is online.', 6000);
   /* Whether the worker answered or not, a plain reload now serves whatever
      is cached, which is the freshest copy this phone could obtain. */
   setTimeout(()=>forceUpdate._go(location.pathname + (location.hash||'')), 250);
