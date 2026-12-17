@@ -17249,13 +17249,17 @@ function viewDqaReport(formId, sid){
     ${comp.length ? `<div class="tw"><table class="small"><thead><tr><th>N°</th><th>${L ? 'Compétence' : 'Competency'}</th><th>${L ? 'Personne' : 'Person'}</th><th>${L ? 'Niveau' : 'Level'}</th><th>${L ? 'Manques trouvés / ce qui a été fait' : 'Gaps found / what was done'}</th><th>${L ? 'Engagement et échéance' : 'Commitment and deadline'}</th></tr></thead><tbody>
       ${comp.map(({it, x}) => `<tr><td>${esc(it.id)}</td><td>${esc(it.q)}</td><td>${esc(x.p || '')}</td><td><b>${esc(x.n || '—')}</b></td><td class="xs">${esc(x.c || '')}</td><td class="xs">${esc(x.k || '')}${x.due ? ' (' + esc(x.due) + ')' : ''}</td></tr>`).join('')}</tbody></table></div>` : ''}
     <h4 style="margin:10px 0 4px">↪ ${L ? 'Compétences dont le niveau est tiré du RDQA' : 'Competencies whose level comes from the RDQA'}</h4>
-    <div class="tw"><table class="small"><thead><tr><th>N°</th><th>${L ? 'Compétence' : 'Competency'}</th><th>${L ? 'Niveau' : 'Level'}</th><th>${L ? 'Calcul' : 'Calculation'}</th></tr></thead><tbody>
-      ${derived.map(it => `<tr><td>${esc(it.id)}</td><td>${esc(it.q)}</td><td><b>${esc(dqaLvl(f, e, sid, it.id) || '—')}</b></td><td class="xs">${esc(dqaLvlWhy(f, e, sid, it.id))}</td></tr>`).join('')}</tbody></table></div>
+    <div class="tw"><table class="small"><thead><tr><th>N°</th><th>${L ? 'Compétence' : 'Competency'}</th><th>${L ? 'Niveau' : 'Level'}</th></tr></thead><tbody>
+      ${derived.map(it => `<tr><td>${esc(it.id)}</td><td>${esc(it.q)}</td><td><b>${esc(dqaLvl(f, e, sid, it.id) || '—')}</b></td></tr>`).join('')}</tbody></table></div>
+    <p class="xs muted" style="margin:4px 0 0">${L ? 'Le calcul de chaque niveau est en annexe 2.' : 'How each level is calculated: see Annex 2.'}</p>
     <h4 style="margin:10px 0 4px">${L ? 'Évaluation du site' : 'Site evaluation'}</h4>${dqaModTable(ms, L)}</div>
-  <div class="card rep-annex"><h3 style="margin:0 0 6px">${L ? 'Annexe : sections et indicateurs non évalués' : 'Annex: sections and indicators not evaluated'}</h3>
+  <div class="card rep-annex"><h3 style="margin:0 0 6px">${L ? 'Annexe 1 : sections et indicateurs non évalués' : 'Annex 1: sections and indicators not evaluated'}</h3>
     ${skipped.length ? `<div class="tw"><table class="small"><thead><tr><th>N°</th><th>${L ? 'Section / indicateur' : 'Section / indicator'}</th><th>${L ? 'Raison' : 'Reason'}</th><th>${L ? 'Précision' : 'Details'}</th></tr></thead><tbody>
       ${skipped.map((x, i) => `<tr><td>${i + 1}</td><td>${esc(x[0])}</td><td><b>${esc(dqaWhyTxt(x[1], L))}</b></td><td class="xs">${esc(x[2] || '')}</td></tr>`).join('')}</tbody></table></div>`
       : `<p class="small muted" style="margin:0">${L ? 'Toutes les sections ont été évaluées.' : 'Every section was evaluated.'}</p>`}</div>
+  <div class="card"><h3 style="margin:0 0 6px">${L ? 'Annexe 2 : calcul des niveaux de compétence tirés du RDQA' : 'Annex 2: how the competency levels taken from the RDQA are calculated'}</h3>
+    <div class="tw"><table class="small"><thead><tr><th>N°</th><th>${L ? 'Compétence' : 'Competency'}</th><th>${L ? 'Niveau' : 'Level'}</th><th>${L ? 'Calcul' : 'Calculation'}</th></tr></thead><tbody>
+      ${derived.map(it => `<tr><td>${esc(it.id)}</td><td>${esc(it.q)}</td><td><b>${esc(dqaLvl(f, e, sid, it.id) || '—')}</b></td><td class="xs">${esc(dqaLvlWhy(f, e, sid, it.id))}</td></tr>`).join('')}</tbody></table></div></div>
   </div>`;
 }
 
