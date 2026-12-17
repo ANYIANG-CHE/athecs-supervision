@@ -1140,7 +1140,7 @@ tbody tr:hover{background:var(--brand-tint)}
    NACC powered by ICAP Global Health  © 2025-2026
    ===================================================================== */
 const SHEET_ID = '1tmejPIhf6L2mkL7CkZZ_0Sllcz8-So96Qh4v-SewqAo';
-const APP_VERSION = '5.30.0';
+const APP_VERSION = '5.30.1';
 /* The public dashboard. A separate, online-only page: nothing of it is downloaded
    to a phone. Central level can override this per console in Réglages. */
 /* Relative on purpose. dashboard.html sits beside index.html, so this
@@ -16131,7 +16131,7 @@ var DQA_SEED = {
     {id:'PMTCT_COH_I', g:'PTME', l:'Cohorte mère-enfant : nombre de nourrissons exposés enrôlés dans la cohorte au cours du mois', src:['DAMA', 'MOH']},
     {id:'PMTCT_NVP', g:'PTME', l:'Nombre de nourrissons exposés ayant reçu la névirapine dans les 72 heures suivant la naissance, au cours du mois', src:['DAMA', 'MOH']},
     {id:'HTS_TST', g:'HTC', l:'Nombre total de personnes testées', age:true, src:['MOH', 'DAMA', 'DHIS2', 'SCAN']},
-    {id:'HTS_POS', g:'HTC', l:'Nombre total de personnes testées VIH+', age:true, src:['MOH', 'DAMA', 'DHIS2', 'SCAN']},
+    {id:'HTS_POS', g:'HTC', l:'Nombre de personnes nouvellement testées VIH+ au cours du mois (sans les personnes déjà connues VIH+)', age:true, src:['MOH', 'DAMA', 'DHIS2', 'SCAN']},
     {id:'TB_STAT_N', g:'HTC', l:'TB_STAT — numérateur', age:true, src:['MOH', 'DAMA']},
     {id:'TB_STAT_D', g:'HTC', l:'TB_STAT — dénominateur', age:true, src:['MOH', 'DAMA']},
     {id:'HTS_INDEX', g:'HTC', l:'HTS_INDEX : nombre de contacts de cas index testés au cours du mois', age:true, src:['MOH', 'DAMA', 'DHIS2', 'SCAN']},
@@ -16197,6 +16197,8 @@ function dqaMonth(e, ind, m, src, age){
   const v = (dqaD(e).v || {})[ind.id] || {};
   let t = null;
   (age ? [age] : dqaAges(ind)).forEach(a => { const x = dqaN(((v[m + '|' + a]) || {})[src]); if(x != null) t = (t || 0) + x; });
+  /* a source that gives only a total (Scanform's index testing) is compared on the total (v5.30.1) */
+  if(t == null && !age && ind.age) t = dqaN(((v[m + '|all']) || {})[src]);
   return t;
 }
 function dqaQuarter(f, e, ind, src){ let t = null; dqaRows(f, ind, e).forEach(m => { const x = dqaMonth(e, ind, m, src); if(x != null) t = (t || 0) + x; }); return t; }
@@ -16538,7 +16540,7 @@ function damaImport(){
 /* Attach sources' months to a DQA ({dama:m} / {dhis2:m, scan:m}) and send the form to the phones once. */
 function dqaFeedAttach(f, feeds, file){
   const seedL = id => (DQA_SEED.indicators.find(x => x.id === id) || {}).l;
-  const inds = (f.layout.indicators || []).map(i => i.stock && seedL(i.id) ? Object.assign({}, i, {l:seedL(i.id)}) : i);
+  const inds = (f.layout.indicators || []).map(i => (i.stock || i.id === 'HTS_POS') && seedL(i.id) ? Object.assign({}, i, {l:seedL(i.id)}) : i);
   if(!inds.some(i => i.id === 'FILE_ACTIVE')){ const i = inds.findIndex(x => x.id === 'TX_CURR'); inds.splice(i < 0 ? inds.length : i, 0, Object.assign({src:['MOH', 'DAMA', 'DHIS2']}, DQA_FA)); }
   const add = {indicators:inds};
   Object.keys(feeds).forEach(key => { const old = ((f.layout || {})[key] || {}).m || {};
@@ -16564,7 +16566,9 @@ function dhisParse(sheets){
   const want = {}; DHIS_COLS.forEach(([id, l]) => { want[damaKey(l)] = id; });
   /* the matrix writes "HTS_TST – personnes testées": its code, when it is a DQA indicator */
   const ids = new Set(DQA_SEED.indicators.map(x => x.id));
-  const indOf = v => want[damaKey(v)] || [String(v || '').trim().split(/\s/)[0]].find(c => ids.has(c));
+  /* HTS_POS is counted as DAMA's HTS_TST_POS: newly tested positive (the matrix's HTS_POS_Newly) */
+  const alias = {HTS_POS_Newly:'HTS_POS'};
+  const indOf = v => want[damaKey(v)] || [String(v || '').trim().split(/\s/)[0]].map(c => alias[c] || c).find(c => ids.has(c));
   const n = v => v == null || v === '' || isNaN(+v) ? null : +v;
   const ymOf = v => typeof v === 'number' ? new Date(Math.round((v - 25569) * 864e5)).toISOString().slice(0, 7) : String(v || '').trim().slice(0, 7);
   sheets.forEach(sh => {
@@ -16660,7 +16664,7 @@ function dqaDamaFill(f, sid){
         else val = at(yms[m]);
         if(!val) return;
         const v = d.v[ind.id] = Object.assign({}, d.v[ind.id]);
-        (ind.age ? [['u15', 0], ['o15', 1]] : [['all', 2]]).forEach(([a, i]) => { if(val[i] == null) return;
+        (ind.age && (val[0] != null || val[1] != null) ? [['u15', 0], ['o15', 1]] : [['all', 2]]).forEach(([a, i]) => { if(val[i] == null) return;
           const c = v[m + '|' + a] = Object.assign({}, v[m + '|' + a]); if(c[src] === undefined) c[src] = String(val[i]); });
       });
     });
