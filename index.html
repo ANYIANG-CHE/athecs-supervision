@@ -1157,7 +1157,7 @@ tbody tr:hover{background:var(--brand-tint)}
    NACC powered by ICAP Global Health  © 2025-2026
    ===================================================================== */
 const SHEET_ID = '1tmejPIhf6L2mkL7CkZZ_0Sllcz8-So96Qh4v-SewqAo';
-const APP_VERSION = '5.31.0';
+const APP_VERSION = '5.32.0';
 /* The public dashboard. A separate, online-only page: nothing of it is downloaded
    to a phone. Central level can override this per console in Réglages. */
 /* Relative on purpose. dashboard.html sits beside index.html, so this
@@ -13816,7 +13816,8 @@ function fmpdfWrap(str, size, bold, max){
 /* ---------------------------------------------------------------- the file */
 function fmpdfDoc(opts){
   opts = opts || {};
-  const PW = 612, PH = 792;                    /* US Letter, in points */
+  const PW = opts.pw || 612, PH = opts.ph || 792;   /* US Letter unless told (the reports use A4), in points */
+  const imgs = [];                             /* JPEG pictures: {data: binary string, w, h} (v5.32.0) */
   const M  = opts.margin === undefined ? 46.8 : opts.margin;   /* 0.65in */
   const pages = [];
   let buf = null, y = 0;
@@ -13835,6 +13836,7 @@ function fmpdfDoc(opts){
     set y(v){ y = v; },
     get pageCount(){ return pages.length; },
     width: PW - 2 * M,
+    height: PH,
     left: M,
 
     newPage(){
@@ -13892,6 +13894,13 @@ function fmpdfDoc(opts){
       return api;
     },
 
+    /* a JPEG drawn with its bottom-left corner at (x, yy) */
+    image(jpg, x, yy, w, h){
+      let k = imgs.indexOf(jpg); if(k < 0){ imgs.push(jpg); k = imgs.length - 1; }
+      buf.push('q ' + w.toFixed(2) + ' 0 0 ' + h.toFixed(2) + ' ' + x.toFixed(2) + ' ' + yy.toFixed(2) + ' cm /Im' + (k + 1) + ' Do Q');
+      return api;
+    },
+
     build(){
       const objs = [];
       const put = s => { objs.push(s); return objs.length; };    /* 1-based */
@@ -13899,13 +13908,16 @@ function fmpdfDoc(opts){
       const fontIds = fonts.map(f => put('<< /Type /Font /Subtype /Type1 /BaseFont /' + f
                                        + ' /Encoding /WinAnsiEncoding >>'));
       const contentIds = pages.map(p => put({stream: p.join('\n')}));
+      const imgIds = imgs.map(im => put({stream: im.data, dict: '/Type /XObject /Subtype /Image /Width ' + im.w + ' /Height ' + im.h
+        + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode'}));
       const pageIds = [];
       const pagesId = objs.length + pages.length + 1;
       pages.forEach((p, i) => {
         pageIds.push(put('<< /Type /Page /Parent ' + pagesId + ' 0 R /MediaBox [0 0 '
           + PW + ' ' + PH + '] /Resources << /Font << '
           + fontIds.map((id, k) => '/F' + (k + 1) + ' ' + id + ' 0 R').join(' ')
-          + ' >> >> /Contents ' + contentIds[i] + ' 0 R >>'));
+          + ' >>' + (imgIds.length ? ' /XObject << ' + imgIds.map((id, k) => '/Im' + (k + 1) + ' ' + id + ' 0 R').join(' ') + ' >>' : '')
+          + ' >> /Contents ' + contentIds[i] + ' 0 R >>'));
       });
       put('<< /Type /Pages /Kids [' + pageIds.map(i => i + ' 0 R').join(' ')
           + '] /Count ' + pageIds.length + ' >>');
@@ -13919,7 +13931,7 @@ function fmpdfDoc(opts){
         offs.push(bytes.length);
         if(typeof o === 'object' && o.stream !== undefined){
           const st = o.stream;
-          push((i + 1) + ' 0 obj\n<< /Length ' + st.length + ' >>\nstream\n');
+          push((i + 1) + ' 0 obj\n<< ' + (o.dict ? o.dict + ' ' : '') + '/Length ' + st.length + ' >>\nstream\n');
           push(st);
           push('\nendstream\nendobj\n');
         }else{
@@ -17165,9 +17177,11 @@ function viewDqaReport(formId, sid){
     const gs = dqaSkip(e, 'g:' + sv);
     if(gs) return `<h4 class="rep-h4">${esc(DQA_GRP[sv] || lab)}</h4><p class="rep-skip">${L ? 'Non évalué' : 'Not evaluated'} : <b>${esc(dqaWhyTxt(gs, L))}</b> · ${nSk}</p>`;
     const srcs = [...new Set(inds.flatMap(i => dqaSrcs(e, i)))], ds = (d.desc || {})[sv] || {}, nc = srcs.length + 3;
+    /* the column headings, again above every indicator, so a long table never loses them (v5.32.0) */
+    const hdr = `<tr class="rep-hr"><th>${L ? 'Mois' : 'Month'}</th><th>${L ? 'Âge' : 'Age'}</th><th>${L ? 'Registre (recompté)' : 'Register (recount)'}</th>${srcs.map(x => `<th>${esc(DQA_SRC[x] || x)}</th>`).join('')}</tr>`;
     return `<h4 class="rep-h4">${esc(DQA_GRP[sv] || lab)}</h4>
       ${ds.w || ds.c ? `<p class="xs" style="margin:0 0 4px">${L ? 'Description' : 'Description'} : ${ds.w ? '<b>' + (ds.w === 'sim' ? (L ? 'documentation simultanée' : 'documented at the time') : (L ? 'documentation après le service' : 'documented afterwards')) + '</b>' : ''} ${esc(ds.c || '')}</p>` : ''}
-      <div class="tw"><table class="small rep-vf"><thead><tr><th>${L ? 'Mois' : 'Month'}</th><th>${L ? 'Âge' : 'Age'}</th><th>${L ? 'Registre (recompté)' : 'Register (recount)'}</th>${srcs.map(x => `<th>${esc(DQA_SRC[x] || x)}</th>`).join('')}</tr></thead><tbody>
+      <div class="tw"><table class="small rep-vf"><tbody>
       ${inds.map(ind => { const v = (d.v || {})[ind.id] || {}, own = dqaSrcs(e, ind);
         const head = `<tr class="rep-ind"><td colspan="${nc}"><b>${esc(ind.id)}</b> · ${esc(tmQ(f, ind.l || ''))}`;
         if(v.na) return head + `<div class="xs" style="margin-top:2px">${L ? 'Non évalué' : 'Not evaluated'} : <b>${esc(dqaWhyTxt(v.na, L))}</b>${v.why ? ' — ' + esc(v.why) : ''} · ${nSk}</div></td></tr>`;
@@ -17186,7 +17200,7 @@ function viewDqaReport(formId, sid){
             <td class="num">${reg(m, a)}</td>${srcs.map(s => cell(m, s, a)).join('')}</tr>`).join('')).join('');
         const q = rws.length > 1 ? `<tr class="rep-q"><td colspan="2">${L ? 'Trimestre' : 'Quarter'}</td><td class="num">${dqaQuarter(f, e, ind, 'REG') == null ? '—' : dqaQuarter(f, e, ind, 'REG')}</td>${srcs.map(s => own.indexOf(s) < 0 ? '<td></td>'
             : `<td class="num">${dqaQuarter(f, e, ind, s) == null ? '—' : dqaQuarter(f, e, ind, s)} <span class="chip ${dqaBand(f, dqaQVf(f, e, ind, s))}">VF ${dqaVfTxt(dqaQVf(f, e, ind, s))}</span></td>`).join('')}</tr>` : '';
-        return head + checks + body + q + (v.why ? `<tr><td colspan="${nc}" class="xs">↳ ${esc(v.why)}</td></tr>` : ''); }).join('')}
+        return head + checks + hdr + body + q + (v.why ? `<tr><td colspan="${nc}" class="xs">↳ ${esc(v.why)}</td></tr>` : ''); }).join('')}
       </tbody></table></div>`; }).join('');
   const coh = dqaCoh(f, e), ms = dqaMods(f, e, sid), pl = d.plan || [], prevPl = dqaPrevPlan(f, sid), mk = d.prev || {};
   const stl = x => ({ONGOING:L ? 'En cours' : 'Ongoing', RESOLVED:L ? 'Résolu' : 'Resolved'})[x] || (L ? 'Non résolu' : 'Unresolved');
@@ -17196,8 +17210,7 @@ function viewDqaReport(formId, sid){
     .concat(DQA_GRPS.map(([g, t]) => ['g:' + g, 'Section 2 · ' + t]), (f.layout.sections || []).map(x => ['s3:' + x.k, 'Section 3 · ' + x.fr]))
     .filter(([k]) => dqaSkip(e, k)).map(([k, t]) => [t, dqaSkip(e, k), skC[k]])
     .concat(dqaInds(f).filter(i => !dqaSkip(e, 'g:' + i.g) && ((d.v || {})[i.id] || {}).na).map(i => ['Section 2 · ' + i.id, d.v[i.id].na, d.v[i.id].why]));
-  return `<div class="card noprint"><div class="row" style="gap:6px"><button class="btn sec sm" onclick="go('#/fm/${dtaaK(formId)}/${dtaaK(sid)}')">‹ ${L ? 'Retour' : 'Back'}</button>
-    <button class="btn sm" onclick="printReport()">🖨 ${L ? 'Imprimer / PDF' : 'Print / PDF'}</button></div></div>
+  return `<div class="card noprint"><div class="row" style="gap:6px"><button class="btn sec sm" onclick="go('#/fm/${dtaaK(formId)}/${dtaaK(sid)}')">‹ ${L ? 'Retour' : 'Back'}</button></div></div>
   <div class="dqa-rep">
   <div class="card rep-head"><img class="rep-logo" src="${LOGO_CNLS}" alt="CNLS">
     <h2 style="margin:0 0 2px;text-align:center">${L ? 'Évaluation de routine de la qualité des données (RDQA)' : 'Routine data quality assessment (RDQA)'}</h2>
@@ -18053,13 +18066,187 @@ function repTools(){
     <button class="btn sm" onclick="repPdf()">⬇ PDF</button>
     <button class="btn sec sm" onclick="repXlsx()">⬇ Excel</button>
     <button class="btn sec sm" onclick="printReport()">🖨 ${L ? 'Imprimer' : 'Print'}</button></div>
-    <p class="xs muted" style="margin:6px 0 0">${L ? 'PDF : dans la fenêtre qui s\'ouvre, choisissez « Enregistrer au format PDF » (le nom du fichier est déjà prêt). Excel : le rapport tel qu\'il apparaît, section par section.' : 'PDF: in the window that opens, choose "Save as PDF" (the file name is ready). Excel: the report as it appears, section by section.'}</p></div>`;
+    <p class="xs muted" style="margin:6px 0 0">${L ? 'PDF : télécharge le fichier PDF du rapport, tel qu\'il apparaît (A4, couleurs comprises). Imprimer : ouvre la fenêtre d\'impression. Excel : le rapport section par section.' : 'PDF: downloads the report as a PDF file, as it appears (A4, colours included). Print: opens the print window. Excel: the report section by section.'}</p></div>`;
 }
-function repPdf(){
-  const old = document.title; document.title = repName();
-  const back = () => { document.title = old; window.removeEventListener('afterprint', back); };
-  window.addEventListener('afterprint', back); setTimeout(back, 60000);
-  printReport();
+/* =====================================================================
+   THE REPORT AS A PDF FILE                                         (v5.32.0)
+   The PDF button opened the print window, exactly like Print. It now writes
+   the file itself: the report as it stands on screen (headings, tables and
+   their header colours, chips, logo, chart) laid out on A4 by the app's own
+   writer (fmpdfDoc), text kept as text, offline. A table's header row is drawn
+   again at the top of every page it runs onto. Always in the light theme.
+   ===================================================================== */
+const REPPDF_SUB = {'↪':'->', '→':'->', '↳':'>', '≥':'>=', '≤':'<=', '✓':'v', '✗':'x', '∞':'inf', '⚠':'!', '≠':'!=', '⇪':''};
+const repPdfTx = s => String(s).replace(/[\u0100-\uFFFF]/g, c => REPPDF_SUB[c] !== undefined ? REPPDF_SUB[c] : fmpdfByte(c) !== 63 ? c : '');
+const repPdfPt = px => Math.max(6.2, Math.min(15, (px || 14) * 0.62));   /* screen px → points on A4 */
+/* a CSS colour as PDF [r, g, b] over white paper; null when transparent */
+function repPdfRgb(s){
+  let m = /rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?/.exec(s || ''), v;
+  if(m) v = [m[1] / 255, m[2] / 255, m[3] / 255];
+  else if((m = /color\(srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)(?:\s*\/\s*([\d.]+%?))?/.exec(s || ''))) v = [+m[1], +m[2], +m[3]];
+  else return null;
+  const a = m[4] == null ? 1 : /%$/.test(m[4]) ? parseFloat(m[4]) / 100 : +m[4];
+  return a < 0.04 ? null : v.map(x => +(1 - a * (1 - x)).toFixed(3));
+}
+/* nodes → lines of styled runs {t, b, i, c, sz, chip}; a block element starts a new line */
+function repPdfRuns(nodes, base){
+  const lines = [[]], cur = () => lines[lines.length - 1], brk = () => { if(cur().length) lines.push([]); };
+  const sty = cs => ({b:+cs.fontWeight >= 600, i:cs.fontStyle === 'italic', c:repPdfRgb(cs.color) || [0, 0, 0], sz:repPdfPt(parseFloat(cs.fontSize))});
+  const walk = (n, st) => {
+    if(n.nodeType === 3){ const t = repPdfTx(n.textContent.replace(/\s+/g, ' ')); if(t) cur().push(Object.assign({t}, st)); return; }
+    if(n.nodeType !== 1) return;
+    const cs = getComputedStyle(n);
+    if(cs.display === 'none' || cs.visibility === 'hidden' || n.classList.contains('noprint') || /^(BUTTON|SCRIPT|STYLE|TEXTAREA|INPUT)$/.test(n.tagName)) return;
+    if(n.tagName === 'SELECT'){ const o = n.selectedOptions[0]; if(o) cur().push(Object.assign({t:repPdfTx(o.text)}, sty(cs))); return; }
+    if(n.tagName === 'BR'){ lines.push([]); return; }
+    const blk = !/^inline/.test(cs.display);
+    if(blk) brk();
+    if(n.classList.contains('chip')){ const t = repPdfTx(n.textContent.trim()); if(t) cur().push(Object.assign({t, chip:repPdfRgb(cs.backgroundColor) || [0.93, 0.95, 0.97]}, sty(cs))); }
+    else [...n.childNodes].forEach(k => walk(k, sty(cs)));
+    if(blk) brk();
+  };
+  const st0 = sty(getComputedStyle(base));
+  nodes.forEach(k => walk(k, st0));
+  return lines.filter(l => l.some(r => r.t.trim()));
+}
+/* lines → rows that fit width W: {toks:[{…run, x, w}], w, h} */
+function repPdfLay(lines, W){
+  const out = [];
+  lines.forEach(l => {
+    let row = [], x = 0;
+    const flush = () => { while(row.length && !row[row.length - 1].chip && !row[row.length - 1].t.trim()) row.pop();
+      if(row.length){ const z = row[row.length - 1]; out.push({toks:row, w:z.x + z.w, h:Math.max(...row.map(t => t.sz)) * (row.some(t => t.chip) ? 1.5 : 1.3)}); }
+      row = []; x = 0; };
+    const put = (r, t, w) => { if(x + w > W && x > 0) flush(); row.push(Object.assign({}, r, {t, x, w})); x += w; };
+    l.forEach(r => {
+      if(r.chip) return put(r, r.t, fmpdfWidth(r.t, r.sz, r.b) + r.sz * 0.9);
+      r.t.split(/(\s+)/).filter(Boolean).forEach(p => {
+        if(/^\s+$/.test(p)){ if(x){ const w = fmpdfWidth(' ', r.sz, r.b); row.push(Object.assign({}, r, {t:' ', x, w})); x += w; } return; }
+        const w = fmpdfWidth(p, r.sz, r.b);
+        if(w <= W) return put(r, p, w);
+        fmpdfWrap(p, r.sz, r.b, W).forEach(q => put(r, q, fmpdfWidth(q, r.sz, r.b)));
+      });
+    });
+    flush();
+  });
+  return out;
+}
+function repPdfDraw(doc, rows, x0, W, align, paged){
+  rows.forEach(r => {
+    if(paged) doc.need(r.h);
+    const dx = align === 'center' ? (W - r.w) / 2 : /right|end/.test(align) ? W - r.w : 0, top = doc.y;
+    r.toks.forEach(t => {
+      const x = x0 + dx + t.x;
+      doc.y = top - (r.h - t.sz * 1.15) / 2;
+      if(t.chip){ doc.rect(x, doc.y - t.sz * 1.12, t.w, t.sz * 1.3, t.chip, null); doc.text(t.t, x + t.sz * 0.45, t.sz, {bold:t.b, color:t.c}); }
+      else if(t.t.trim()) doc.text(t.t, x, t.sz, {bold:t.b, italic:t.i, color:t.c});
+    });
+    doc.y = top - r.h;
+  });
+}
+/* an <img> or <svg> as a JPEG for the PDF, drawn at 2.5× its size on screen */
+function repPdfJpg(el){
+  return new Promise((ok, no) => {
+    const r = el.getBoundingClientRect(), cw = Math.max(1, Math.round(r.width * 2.5)), ch = Math.max(1, Math.round(r.height * 2.5));
+    const im = new Image(); let url = null;
+    im.onload = () => { try{ const c = document.createElement('canvas'); c.width = cw; c.height = ch; const g = c.getContext('2d');
+        g.fillStyle = '#fff'; g.fillRect(0, 0, cw, ch); g.drawImage(im, 0, 0, cw, ch);
+        if(url) URL.revokeObjectURL(url);
+        ok({data:atob(c.toDataURL('image/jpeg', 0.9).split(',')[1]), w:cw, h:ch}); }catch(e){ no(e); } };
+    im.onerror = no;
+    if(el.tagName === 'IMG') im.src = el.currentSrc || el.src;
+    else { const x = el.cloneNode(true); x.setAttribute('xmlns', 'http://www.w3.org/2000/svg'); x.setAttribute('width', r.width); x.setAttribute('height', r.height);
+      x.setAttribute('color', getComputedStyle(el).color);
+      url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(x)], {type:'image/svg+xml'})); im.src = url; }
+  });
+}
+async function repPdfBuild(root){
+  const L = LANG === 'fr', M = 34, pics = new Map();
+  for(const el of root.querySelectorAll('img, svg')){
+    if(el.closest('.noprint') || el.closest('svg') !== el && el.tagName !== 'IMG' || !el.getBoundingClientRect().width) continue;
+    try{ pics.set(el, await repPdfJpg(el)); }catch(e){}
+  }
+  const foot = repPdfTx(repName().replace(/_/g, ' '));
+  const doc = fmpdfDoc({pw:595.28, ph:841.89, margin:M, onPage:(d, n) => { const y = d.y; d.y = M - 10; d.text(foot + ' · page ' + n, M, 6.5, {color:[0.45, 0.5, 0.58]}); d.y = y; }});
+  doc.newPage();
+  const W = doc.width, NAVY = [0.043, 0.235, 0.443], LINE = [0.8, 0.84, 0.89];
+  const sumH = rows => rows.reduce((a, r) => a + r.h, 0);
+  const para = (el, lines) => {
+    if(!lines.length) return;
+    const cs = getComputedStyle(el), head = /^H[1-4]$/.test(el.tagName);
+    let bg = repPdfRgb(cs.backgroundColor), bl = parseFloat(cs.borderLeftWidth) || 0, blc = bl ? repPdfRgb(cs.borderLeftColor) : null;
+    const pad = bg || blc ? 4 : 0, ind = blc ? 4 : 0, rows = repPdfLay(lines, W - 2 * pad - ind), h = sumH(rows) + 2 * pad;
+    doc.gap(head ? 6 : 2);
+    if(h < doc.height / 2){ doc.need(h + (head ? 40 : 0));
+      if(bg) doc.rect(M, doc.y - h, W, h, bg, null);
+      if(blc) doc.rect(M, doc.y - h, Math.max(2, bl * 0.6), h, blc, null);
+      doc.y -= pad; repPdfDraw(doc, rows, M + pad + ind, W - 2 * pad - ind, cs.textAlign); doc.y -= pad; }
+    else repPdfDraw(doc, rows, M, W, cs.textAlign, true);
+    doc.gap(head ? 3 : 2);
+  };
+  const picRow = els => {
+    const ds = els.map(el => { const r = el.getBoundingClientRect(); return {p:pics.get(el), w:r.width * 0.62, h:r.height * 0.62}; });
+    const gapX = 14, tw = ds.reduce((a, d) => a + d.w, 0) + gapX * (ds.length - 1), k = tw > W ? W / tw : 1, h = Math.max(...ds.map(d => d.h)) * k;
+    doc.gap(3); doc.need(h + 4);
+    const centre = els.length > 1 || els[0].classList.contains('rep-logo') || /auto/.test(els[0].style.margin || '') || getComputedStyle(els[0].parentElement).textAlign === 'center';
+    let x = centre ? M + (W - tw * k) / 2 : M;
+    ds.forEach(d => { doc.image(d.p, x, doc.y - d.h * k, d.w * k, d.h * k); x += (d.w + gapX) * k; });
+    doc.y -= h + 4;
+  };
+  const table = t => {
+    const trs = [...t.rows]; if(!trs.length || !t.getBoundingClientRect().width) return;
+    const base = trs.filter(r => [...r.cells].every(c => c.colSpan === 1)).sort((a, b) => b.cells.length - a.cells.length)[0] || trs[0];
+    const w0 = [...base.cells].map(c => c.getBoundingClientRect().width), tot = w0.reduce((a, b) => a + b, 0) || 1, n = w0.length;
+    const ws = w0.map(w => w / tot * W), at = i => ws.slice(0, i).reduce((a, b) => a + b, 0), pad = 3;
+    const rows = trs.map(r => { let col = 0;
+      const cells = [...r.cells].map(c => { const span = Math.max(1, Math.min(c.colSpan || 1, n - col)), x = at(col), w = at(Math.min(n, col + span)) - x; col += span;
+        const cs = getComputedStyle(c), ls = repPdfLay(repPdfRuns([...c.childNodes], c), Math.max(8, w - 2 * pad));
+        return {x, w, cs, ls, h:sumH(ls) + 2 * pad}; }).filter(c => c.w > 0);
+      return {r, cells, hd:r.parentElement.tagName === 'THEAD' || [...r.cells].every(c => c.tagName === 'TH'), bg:repPdfRgb(getComputedStyle(r).backgroundColor), h:Math.max(12, ...cells.map(c => c.h))}; });
+    const draw = o => { const top = doc.y;
+      o.cells.forEach(c => { doc.rect(M + c.x, top - o.h, c.w, o.h, repPdfRgb(c.cs.backgroundColor) || o.bg, o.hd ? NAVY : LINE, 0.5);
+        doc.y = top - pad - (c.cs.verticalAlign === 'middle' ? (o.h - c.h) / 2 : 0);
+        repPdfDraw(doc, c.ls, M + c.x + pad, c.w - 2 * pad, c.cs.textAlign); });
+      doc.y = top - o.h; };
+    let heads = [];
+    doc.gap(3);
+    rows.forEach((o, i) => {
+      if(o.hd){ if(!(i && rows[i - 1].hd)) heads = []; heads.push(o); }
+      /* a heading row, or an indicator's title row, stays with what follows it */
+      const keep = o.hd || o.cells.length === 1 ? rows.slice(i + 1, i + 3).reduce((a, q) => a + q.h, 0) : 0;
+      if(!doc.room(o.h + keep)){ doc.newPage(); if(!o.hd && o.cells.length > 1) heads.forEach(draw); }
+      draw(o);
+    });
+    doc.gap(5);
+  };
+  const block = el => {
+    if(el.nodeType !== 1) return;
+    const cs = getComputedStyle(el);
+    if(cs.display === 'none' || el.classList.contains('noprint') || /^(BUTTON|SCRIPT|STYLE|INPUT|TEXTAREA)$/.test(el.tagName)) return;
+    if(el.tagName === 'TABLE') return table(el);
+    if(pics.has(el)) return picRow([el]);
+    if(/^(IMG|svg)$/.test(el.tagName)) return;
+    if(el.tagName === 'HR'){ doc.gap(3); doc.line(M, doc.y, M + W, doc.y, 0.5); doc.gap(3); return; }
+    const kids = [...el.children];
+    if(kids.length > 1 && kids.every(k => pics.has(k))) return picRow(kids);
+    if(!el.querySelector('table,img,svg,h1,h2,h3,h4,hr,.card,.tw,.g2,.g3')) return para(el, repPdfRuns([...el.childNodes], el));
+    if(el.classList.contains('card')) doc.gap(8);
+    let inl = [];
+    const flush = () => { if(inl.length){ para(el, repPdfRuns(inl, el)); inl = []; } };
+    [...el.childNodes].forEach(k => { if(k.nodeType === 3 || (k.nodeType === 1 && /^inline/.test(getComputedStyle(k).display) && !k.querySelector('table,img,svg'))) inl.push(k); else { flush(); block(k); } });
+    flush();
+  };
+  [...root.children].forEach(block);
+  return doc.build();
+}
+async function repPdf(){
+  const L = LANG === 'fr', root = document.querySelector('.rep-doc'); if(!root) return;
+  toast(L ? 'Préparation du PDF…' : 'Preparing the PDF…', 2500);
+  const de = document.documentElement, th = de.getAttribute('data-theme');
+  de.setAttribute('data-theme', 'light');
+  try{ fmpdfSave(await repPdfBuild(root), repName() + '.pdf'); toast('✓ PDF', 2500); }
+  catch(e){ toast((L ? 'PDF impossible : ' : 'Could not make the PDF: ') + (e && e.message || e), 6000); }
+  finally{ if(th == null) de.removeAttribute('data-theme'); else de.setAttribute('data-theme', th); }
 }
 /* the report on screen, as one sheet: each heading a title row, each table under it, text kept whole */
 async function repXlsx(){
