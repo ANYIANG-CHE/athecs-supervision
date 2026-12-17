@@ -1106,6 +1106,23 @@ tbody tr:hover{background:var(--brand-tint)}
 .dqa-from{border-left:3px solid var(--brand-2,#1B6EC2);background:var(--tint,#EDF4FC)}
 .dqa-parts{display:flex;flex-direction:column;gap:3px}
 .btn.na-on{background:#6b7280;color:#fff;border-color:#6b7280}
+/* DQA: "not evaluated" on the page, and the site report's tables (v5.31.0) */
+.dqa-skip{border:1px dashed var(--line-2,#9AA8BA);border-radius:10px;padding:8px 10px;margin:6px 0}
+.dqa-skip.on{border-style:solid;border-color:#6b7280;background:var(--surface-3,#F4F6F9)}
+.dqa-rep .rep-logo{display:block;height:64px;margin:0 auto 8px}
+.dqa-rep table{border-collapse:collapse;width:100%}
+.dqa-rep th{background:#0B3C71;color:#fff;font-weight:650;text-align:left;padding:6px 8px;border:1px solid #0B3C71;font-size:.72rem;letter-spacing:.02em}
+.dqa-rep td{border:1px solid var(--line,#D6DFEA);padding:5px 8px;vertical-align:top}
+.dqa-rep td.num{text-align:right;white-space:nowrap}
+.dqa-rep .rep-head td{border-color:var(--line,#D6DFEA)}
+.dqa-rep .rep-h4{margin:14px 0 6px;padding:4px 8px;border-left:4px solid #0B3C71;background:var(--tint,#EDF4FC);font-size:.9rem}
+.dqa-rep tr.rep-ind td{background:var(--tint,#EDF4FC);border-top:2px solid #0B3C71}
+.dqa-rep tr.rep-tot td{font-weight:700;background:var(--surface-3,#F4F6F9)}
+.dqa-rep tr.rep-q td{font-weight:700;background:#E2EAF4;border-bottom:2px solid #0B3C71}
+.dqa-rep .rep-skip{margin:4px 0 8px;padding:6px 10px;border-left:4px solid #6b7280;background:var(--surface-3,#F4F6F9);font-size:.85rem}
+.dqa-rep .rep-annex{break-before:page}
+@media print{.dqa-rep th,.dqa-rep tr.rep-ind td,.dqa-rep tr.rep-tot td,.dqa-rep tr.rep-q td,.dqa-rep .rep-h4,.dqa-rep .chip{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .dqa-rep tr.rep-ind{break-after:avoid}}
 .rep-doc table{width:100%}
 .rep-doc td.rf-n{width:1%;white-space:nowrap;text-align:center}
 .rep-doc th.rf-n{width:1%;text-align:center}
@@ -1140,7 +1157,7 @@ tbody tr:hover{background:var(--brand-tint)}
    NACC powered by ICAP Global Health  © 2025-2026
    ===================================================================== */
 const SHEET_ID = '1tmejPIhf6L2mkL7CkZZ_0Sllcz8-So96Qh4v-SewqAo';
-const APP_VERSION = '5.30.2';
+const APP_VERSION = '5.31.0';
 /* The public dashboard. A separate, online-only page: nothing of it is downloaded
    to a phone. Central level can override this per console in Réglages. */
 /* Relative on purpose. dashboard.html sits beside index.html, so this
@@ -16194,6 +16211,14 @@ function dqaN(v){ return v === '' || v == null || isNaN(Number(v)) ? null : Numb
 function dqaD(e){ return (e || {}).data || {}; }
 /* the sources compared for this facility: a site without DAMA compares the register, the RMA and DHIS2 */
 function dqaSrcs(e, ind){ const nd = !!(dqaD(e).hd || {}).noDama; return (ind.src || []).filter(s => !(nd && s === 'DAMA')); }
+/* What was not evaluated, and why (v5.31.0): a whole section ('s1', 's2c', 's3:F'…), a programme
+   area of Section 2 ('g:PTME'…) or one indicator (v.na). Nothing to enter, left out of the scores,
+   listed in the report's annex. v.na === true is the older "not applicable here". */
+function dqaWhyL(L){ return [['NE', L ? 'Non évalué pendant cette visite' : 'Not evaluated during this visit'], ['NI', L ? 'Service non mis en œuvre sur le site' : 'Service not implemented at the site'],
+  ['NR', L ? 'Pas de registre / outil source' : 'No register / source tool'], ['ND', L ? 'Aucune donnée pour la période' : 'No data for the period'], ['OT', L ? 'Autre raison (préciser)' : 'Other reason (specify)']]; }
+function dqaWhyTxt(r, L){ return (dqaWhyL(L).find(x => x[0] === r) || [0, L ? 'Non applicable au site' : 'Not applicable here'])[1]; }
+function dqaSkip(e, k){ return ((dqaD(e).skip || {})[k]) || ''; }
+function dqaNa(e, ind){ return ((dqaD(e).v || {})[ind.id] || {}).na || dqaSkip(e, 'g:' + ind.g); }
 /* the sample of Section 1: 5 % of the most recent active file entered in the header, rounded up */
 function dqaSample(e){ const fa = dqaN((dqaD(e).hd || {}).fa); return fa ? Math.ceil(fa * 0.05) : null; }
 /* an "i" that explains a calculation or where a value comes from */
@@ -16274,7 +16299,7 @@ function dqaWorst(f, e, ind){
   return w;
 }
 function dqaVfBands(f, e){
-  return dqaInds(f).filter(i => !((dqaD(e).v || {})[i.id] || {}).na).flatMap(i => dqaSrcs(e, i).flatMap(s => dqaRows(f, i, e).map(m =>
+  return dqaInds(f).filter(i => !dqaNa(e, i)).flatMap(i => dqaSrcs(e, i).flatMap(s => dqaRows(f, i, e).map(m =>
     dqaBand(f, dqaVf(dqaMonth(e, i, m, 'REG'), dqaMonth(e, i, m, s)))))).filter(Boolean);
 }
 /* figures that cannot both be right, whichever source they come from */
@@ -16301,6 +16326,7 @@ function dqaS1(e){
 /* Section 3: each question by service; F.1 is scored from staff in place and trained */
 function dqaStaff(x){ const p = dqaPct((x || {}).tr, (x || {}).ex); return p == null ? null : p >= 100 ? 3 : p > 0 ? 2 : 1; }
 function dqaAns(e, it, svc){
+  if(dqaSkip(e, 's3:' + String(it.id).split('.')[0])) return null;   /* its area was not evaluated */
   const x = (dqaD(e).a || {})[it.id + '|' + svc] || {};
   if(x.na) return 'NA';
   if(it.t === 'staff') return dqaStaff(x);
@@ -16350,7 +16376,7 @@ function dqaLvl(f, e, sid, id){
   if(src.startsWith('s1:')) return dqaLvlOf((s1.B.filter(r => r.k === src.slice(3))[0] || {}).p);
   if(src === 'vf'){ const bs = dqaVfBands(f, e);
     return !bs.length ? '' : bs.includes('r') ? '1' : bs.includes('a') ? '2' : '3'; }
-  if(src === 'compl'){ const c = dqaD(e).s2c || {}; return dqaLvlOf(dqaPct(c.mohA, c.mohE)); }
+  if(src === 'compl'){ const c = dqaD(e).s2c || {}; if(dqaSkip(e, 's2c')) return ''; return dqaLvlOf(dqaPct(c.mohA, c.mohE)); }
   if(src === 'prev'){ const pl = dqaPrevPlan(f, sid), mk = dqaD(e).prev || {}; if(!pl.length) return 'NO';
     const v = pl.map((_, i) => mk[i]).filter(Boolean); if(v.length < pl.length) return '';
     return v.every(x => x === 'Y') ? '3' : v.some(x => x !== 'N') ? '2' : '1'; }
@@ -16401,22 +16427,27 @@ function dqaGaps(f, e){
   const s1 = dqaS1(e), hd = d.hd || {};
   if(!hd.date) out.push(L ? 'En-tête : date' : 'Header: date');
   if(dqaN(hd.fa) == null) out.push(L ? 'En-tête : file active' : 'Header: active file');
+  /* a skipped section needs nothing but, for "other", its reason in words */
+  Object.keys(d.skip || {}).forEach(k => { if(d.skip[k] === 'OT' && !String((d.skipC || {})[k] || '').trim()) out.push((L ? 'Non évalué, préciser : ' : 'Not evaluated, specify: ') + k); });
+  if(!dqaSkip(e, 's1')){
   if(dqaN(s1.a.f) == null) out.push(L ? 'S1-A dossiers retrouvés' : 'S1-A files found');
   else if(dqaN(s1.a.n) != null && Number(s1.a.f) > Number(s1.a.n)) out.push(L ? 'S1-A retrouvés > échantillon' : 'S1-A found > sample');
   s1.B.forEach(r => { if(!r.x.na && [r.x.e, r.x.g, r.x.k].some(v => dqaN(v) == null)) out.push('S1-B ' + r.l); else if(r.bad) out.push('S1-B ' + r.l + (L ? ' (concordants > documentés)' : ' (concordant > documented)')); });
   s1.C.forEach(r => { if(!r.x.na && dqaN(r.x.n) == null) out.push('S1-C ' + r.l); else if(r.bad) out.push('S1-C ' + r.l + ' (> 10)'); });
+  }
   const c = d.s2c || {};
-  if(['mohA', 'mohE', 'mohT', 'mohTE'].concat(hd.noDama ? [] : ['damaA', 'damaE', 'damaT', 'damaTE']).some(k => dqaN(c[k]) == null)) out.push(L ? 'S2 complétude et promptitude' : 'S2 completeness and timeliness');
+  if(!dqaSkip(e, 's2c') && ['mohA', 'mohE', 'mohT', 'mohTE'].concat(hd.noDama ? [] : ['damaA', 'damaE', 'damaT', 'damaTE']).some(k => dqaN(c[k]) == null)) out.push(L ? 'S2 complétude et promptitude' : 'S2 completeness and timeliness');
   dqaInds(f).forEach(ind => {
     const v = (d.v || {})[ind.id] || {};
-    if(v.na) return;
+    if(dqaSkip(e, 'g:' + ind.g)) return;
+    if(v.na){ if(v.na === 'OT' && !String(v.why || '').trim()) out.push(ind.id + (L ? ' (raison à préciser)' : ' (reason to specify)')); return; }
     if(dqaRows(f, ind, e).some(m => dqaAges(ind).some(a => { const x = v[m + '|' + a] || {};
         return ind.parts ? dqaN(x.FA) == null || dqaN(x.A1) == null : dqaN(x.REG) == null; }))) out.push(ind.id + (L ? ' (recomptage)' : ' (recount)'));
     else if((dqaOff(f, e, ind).length || dqaMis(f, e, ind).length) && !String(v.why || '').trim()) out.push(ind.id + (L ? ' (écart à expliquer)' : ' (gap to explain)'));
     if(!v.miss || !v.out) out.push(ind.id + (L ? ' (contrôles des documents sources)' : ' (source document checks)'));
     else if((v.miss === '1' && !String(v.missC || '').trim()) || (v.out === '1' && !String(v.outC || '').trim())) out.push(ind.id + (L ? ' (commentaire)' : ' (comment)'));
   });
-  (f.layout.sections || []).forEach(sec => (sec.items || []).filter(it => !it.retired).forEach(it => DQA_SVC.forEach(([s]) => {
+  (f.layout.sections || []).filter(sec => !dqaSkip(e, 's3:' + sec.k)).forEach(sec => (sec.items || []).filter(it => !it.retired).forEach(it => DQA_SVC.forEach(([s]) => {
     if(dqaAns(e, it, s) == null) out.push(it.id + ' ' + s); })));
   const pl = dqaPrevPlan(f, sid), mk = d.prev || {};
   if(pl.some((_, i) => !mk[i])) out.push(L ? 'Suivi de la visite précédente' : 'Follow-up of the previous visit');
@@ -16744,6 +16775,13 @@ function viewDqaFill0(formId, sid){
   const put = (path, v) => `dqaPut(${K(formId)},${K(sid)},${K(path)},${v})`;
   const num = (path, val, w) => `<input type="number" min="0" inputmode="numeric" style="width:${w || 5.5}em" value="${esc(val == null ? '' : val)}" ${dis} onchange="${put(path, 'this.value')}">`;
   const txt = (path, val, ph) => `<textarea rows="1" placeholder="${esc(ph || (L ? 'Commentaire' : 'Comment'))}" ${dis} onchange="${put(path, 'this.value')}">${esc(val || '')}</textarea>`;
+  /* "Not evaluated" for a section: ticked, it asks only why */
+  const skipCtl = (k, lab) => { const r = dqaSkip(e, k);
+    return `<div class="dqa-skip${r ? ' on' : ''}"><label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" ${r ? 'checked' : ''} ${dis} onchange="${put('skip.' + k, "this.checked?'NE':null")}">
+        <b>${L ? 'Non évalué' : 'Not evaluated'}</b> <span class="muted">— ${esc(lab)}</span></label>
+      ${r ? `<div class="g2" style="margin-top:6px"><select ${dis} onchange="${put('skip.' + k, 'this.value')}">${dqaWhyL(L).map(([v, t]) => `<option value="${v}" ${r === v ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
+        <input type="text" placeholder="${L ? 'Précision' : 'Details'}${r === 'OT' ? ' *' : ''}" value="${esc((d.skipC || {})[k] || '')}" ${dis} onchange="${put('skipC.' + k, 'this.value')}"></div>
+        <div class="xs muted" style="margin-top:4px">${L ? 'Rien à saisir : cette partie sort des scores et figure en annexe du rapport. Décochez pour la remplir.' : 'Nothing to enter: this part is left out of the scores and listed in the report annex. Untick to fill it in.'}</div>` : ''}</div>`; };
   const tabs = [['hd', L ? 'En-tête' : 'Header'], ['s1', L ? '1. Dossiers patients' : '1. Patient files'], ['s2', L ? '2. Vérification' : '2. Verification'],
                 ['s3', L ? '3. Système' : '3. System'], ['s5', L ? '4–5. Forces et plan d\'action' : '4–5. Strengths and action plan'], ['s6', L ? '6. Compétences' : '6. Competencies']];
   if(!tabs.some(t => t[0] === DQA_TAB)) DQA_TAB = 'hd';
@@ -16782,10 +16820,13 @@ function viewDqaFill0(formId, sid){
             <div class="row" style="gap:6px;margin-top:6px">${[['Y', L ? 'Réalisé' : 'Done'], ['P', L ? 'En partie' : 'Partly'], ['N', L ? 'Non réalisé' : 'Not done']].map(([v, t]) =>
               `<button class="btn sm ${mk[i] === v ? '' : 'sec'}" ${dis} onclick="${put('prev.' + i, K(v))}">${t}</button>`).join('')}</div></div>`).join('')}`
           : `<p class="small muted" style="margin:0">${L ? 'Pas de DQA précédente soumise pour cette formation sanitaire.' : 'No previous DQA submitted for this facility.'}</p>`}</div>`;
+  }else if(DQA_TAB === 's1' && dqaSkip(e, 's1')){
+    body = `<div class="card">${skipCtl('s1', L ? 'Section 1 : dossiers patients' : 'Section 1: patient files')}</div>`;
   }else if(DQA_TAB === 's1'){
     const s1 = dqaS1(e), a = s1.a;
     const pinfo = dqaI(L ? 'Pourcentage de concordance' : 'Concordance percentage', L ? 'Pour chaque variable : nombre de dossiers où elle est documentée dans le dossier patient, puis dans le registre TARV/CV, puis concordante entre les deux.\n\n% = concordants ÷ le plus petit des deux nombres documentés.\n\nVert ≥ 95 %, orange ≥ 75 %, rouge en dessous. Ces pourcentages donnent aussi le niveau des compétences 1.1, 1.2, 1.3 et 1.5 (section 6).' : 'For each variable: files where it is documented in the patient file, then in the ART/VL register, then concordant between both.\n\n% = concordant ÷ the smaller of the two documented counts.\n\nGreen ≥ 95%, amber ≥ 75%, red below. These also give competencies 1.1, 1.2, 1.3 and 1.5 (Section 6).');
-    body = `<div class="card"><h3 style="margin:0 0 6px">A. ${L ? 'Disponibilité et archivage des dossiers' : 'Availability and filing of records'}</h3><div class="g3">
+    body = `<div class="card">${skipCtl('s1', L ? 'Section 1 : dossiers patients' : 'Section 1: patient files')}</div>
+      <div class="card"><h3 style="margin:0 0 6px">A. ${L ? 'Disponibilité et archivage des dossiers' : 'Availability and filing of records'}</h3><div class="g3">
         <div class="f"><span>${L ? 'Taille de l\'échantillon' : 'Sample size'} ${dqaI(L ? 'Taille de l\'échantillon' : 'Sample size', L ? 'Reprise de l\'en-tête : 5 % de la file active la plus récente, arrondi à l\'unité supérieure. Pour la changer, corrigez la file active dans l\'en-tête.' : 'From the header: 5% of the most recent active file, rounded up. To change it, correct the active file in the header.')}</span>
           <b>${a.n == null ? '—' : esc(a.n)}</b> <span class="xs muted">↪ ${L ? 'calculée depuis l\'en-tête' : 'from the header'}</span></div>
         <label class="f"><span>${L ? 'Nombre de dossiers retrouvés' : 'Records found'} * ${dqaI(L ? 'Dossiers retrouvés' : 'Records found', L ? '% retrouvés = dossiers retrouvés ÷ taille de l\'échantillon. Vert ≥ 95 %, orange ≥ 75 %.' : '% found = records found ÷ sample size. Green ≥ 95%, amber ≥ 75%.')}</span>${num('s1.a.f', a.f)} <span class="chip ${s1.found == null ? '' : s1.found >= 95 ? 'g' : s1.found >= 75 ? 'a' : 'r'}">${dqaPctTxt(s1.found)}</span></label>
@@ -16807,25 +16848,27 @@ function viewDqaFill0(formId, sid){
     const mine = inds.filter(i => i.g === DQA_SV), cur = mine.filter(x => x.id === DQA_IND)[0] || mine[0];
     if(cur) DQA_IND = cur.id;
     const pr = (a, b) => { const p = dqaPct(c[a], c[b]); return `<span class="chip ${p == null ? '' : p >= 100 ? 'g' : p >= 80 ? 'a' : 'r'}">${dqaPctTxt(p)}</span>`; };
-    const comp = `<div class="card"><h3 style="margin:0 0 6px">${L ? 'Complétude et promptitude des rapports : RMA (papier) et DAMA (en ligne)' : 'Completeness and timeliness of reports: RMA (paper) and DAMA (online)'}
+    const compL = L ? 'Complétude et promptitude des rapports' : 'Completeness and timeliness of reports';
+    const comp = dqaSkip(e, 's2c') ? `<div class="card">${skipCtl('s2c', compL)}</div>` : `<div class="card"><h3 style="margin:0 0 6px">${L ? 'Complétude et promptitude des rapports : RMA (papier) et DAMA (en ligne)' : 'Completeness and timeliness of reports: RMA (paper) and DAMA (online)'}
         ${dqaI(L ? 'Complétude et promptitude' : 'Completeness and timeliness', L ? 'Complétude = rapports disponibles ÷ rapports attendus sur la période.\nPromptitude = rapports reçus dans les délais ÷ rapports attendus.\nVert à 100 %, orange à 80 % ou plus, rouge en dessous.\n\nLa complétude des RMA donne aussi le niveau de la compétence 4.2 (section 6).' : 'Completeness = reports available ÷ reports expected for the period.\nTimeliness = reports on time ÷ reports expected.\nGreen at 100%, amber at 80% or more, red below.\n\nRMA completeness also gives competency 4.2 (Section 6).')}</h3>
       <div class="tw"><table><thead><tr><th></th><th>${L ? 'Disponibles' : 'Available'}</th><th>${L ? 'Attendus' : 'Expected'}</th><th>%</th><th>${L ? 'Dans les délais' : 'On time'}</th><th>${L ? 'Attendus' : 'Expected'}</th><th>%</th></tr></thead><tbody>
       <tr><td>${L ? 'RMA (rapport papier)' : 'RMA (paper report)'}</td><td>${num('s2c.mohA', c.mohA, 4)}</td><td>${num('s2c.mohE', c.mohE, 4)}</td><td>${pr('mohA', 'mohE')}</td><td>${num('s2c.mohT', c.mohT, 4)}</td><td>${num('s2c.mohTE', c.mohTE, 4)}</td><td>${pr('mohT', 'mohTE')}</td></tr>
       ${nd ? `<tr><td>DAMA</td><td colspan="6" class="xs muted">${L ? 'Site sans DAMA (en-tête)' : 'Site without DAMA (header)'}</td></tr>`
         : `<tr><td>${L ? 'DAMA (en ligne)' : 'DAMA (online)'}</td><td>${num('s2c.damaA', c.damaA, 4)}</td><td>${num('s2c.damaE', c.damaE, 4)}</td><td>${pr('damaA', 'damaE')}</td><td>${num('s2c.damaT', c.damaT, 4)}</td><td>${num('s2c.damaTE', c.damaTE, 4)}</td><td>${pr('damaT', 'damaTE')}</td></tr>`}
-      </tbody></table></div></div>`;
-    const ds = (d.desc || {})[DQA_SV] || {};
-    const pick = `<div class="card"><div class="row" style="gap:6px">${grps.map(([g, lab]) => `<button class="btn sm ${g === DQA_SV ? '' : 'sec'}" onclick="DQA_SV=${K(g)};DQA_IND='';render()">${esc(lab.replace(/^[A-Z]\. /, ''))}</button>`).join('')}</div>
-      <h3 style="margin:10px 0 4px">${esc(DQA_GRP[DQA_SV] || DQA_SV)}</h3>
-      <div class="small">${L ? 'Description : la documentation dans les sources primaires se fait-elle au moment du service ou après ?' : 'Description: is the primary source filled at the time of the service or afterwards?'}</div>
+      </tbody></table></div>${skipCtl('s2c', compL)}</div>`;
+    const ds = (d.desc || {})[DQA_SV] || {}, gsk = dqaSkip(e, 'g:' + DQA_SV);
+    const areas = `<div class="row" style="gap:6px">${grps.map(([g, lab]) => `<button class="btn sm ${g === DQA_SV ? '' : 'sec'}" onclick="DQA_SV=${K(g)};DQA_IND='';render()">${esc(lab.replace(/^[A-Z]\. /, ''))}${dqaSkip(e, 'g:' + g) ? ' ·' : ''}</button>`).join('')}</div>
+      <h3 style="margin:10px 0 4px">${esc(DQA_GRP[DQA_SV] || DQA_SV)}</h3>${skipCtl('g:' + DQA_SV, DQA_GRP[DQA_SV] || DQA_SV)}`;
+    const pick = gsk ? `<div class="card">${areas}</div>` : `<div class="card">${areas}
+      <div class="small" style="margin-top:8px">${L ? 'Description : la documentation dans les sources primaires se fait-elle au moment du service ou après ?' : 'Description: is the primary source filled at the time of the service or afterwards?'}</div>
       <div class="row" style="gap:6px;margin:6px 0">${[['sim', L ? 'Simultanée' : 'At the time'], ['apres', L ? 'Après le service' : 'Afterwards']].map(([v, t]) =>
         `<button class="btn sm ${ds.w === v ? '' : 'sec'}" ${dis} onclick="${put('desc.' + DQA_SV + '.w', K(v))}">${t}</button>`).join('')}</div>${txt('desc.' + DQA_SV + '.c', ds.c)}
       <div class="row" style="gap:6px;margin-top:10px">${mine.map(ind => {
         const v = (d.v || {})[ind.id] || {}, off = dqaOff(f, e, ind).length + dqaMis(f, e, ind).length;
-        const done = v.na || dqaRows(f, ind, e).every(m => dqaAges(ind).every(a => dqaN(((v[m + '|' + a]) || {}).REG) != null));
+        const done = dqaNa(e, ind) || dqaRows(f, ind, e).every(m => dqaAges(ind).every(a => dqaN(((v[m + '|' + a]) || {}).REG) != null));
         return `<button class="btn sm ${ind.id === DQA_IND ? '' : 'sec'}" onclick="DQA_IND=${K(ind.id)};render()">${esc(ind.id)} ${v.na ? '·' : done ? (off ? '⚠' : '✓') : ''}</button>`; }).join('')}</div></div>`;
     let tab = '';
-    if(cur){
+    if(cur && !gsk){
       const v = (d.v || {})[cur.id] || {}, srcs = ['REG'].concat(dqaSrcs(e, cur)), split = !!cur.age, dz = lock || v.na ? 'disabled' : '';
       const one = (m, a, s, k, w) => `<input type="number" min="0" inputmode="numeric" style="width:${w || 5}em" value="${esc(((v[m + '|' + a]) || {})[k] == null ? '' : v[m + '|' + a][k])}" ${dz}
         onchange="${k === 'FA' || k === 'A1' ? `dqaPart(${K(formId)},${K(sid)},${K(cur.id)},'${m}|${a}','${k}',this.value)` : `dqaCell(${K(formId)},${K(sid)},${K(cur.id)},'${m}|${a}','${s}',this.value)`}">`;
@@ -16847,8 +16890,12 @@ function viewDqaFill0(formId, sid){
       const occ = dqaPct(v.occD, v.occE);
       tab = `<div class="card"><div class="row" style="justify-content:space-between;align-items:baseline">
         <h3 style="margin:0">${esc(cur.id)} ${dqaI(L ? 'Facteur de vérification' : 'Verification factor', DQA_VF_TXT + (cur.parts ? (L ? '\n\nTX_CURR : le recompté du mois = file active du mois + patients absents depuis un mois (encore comptés comme actifs). Saisissez les deux : le total se calcule.' : '\n\nTX_CURR: the month\'s recount = the month\'s active file + patients one month absent (still counted as active). Enter both: the total is calculated.') : '') + (cur.stock ? (L ? '\n\nIndicateur de stock : seul le dernier mois de la période est vérifié.' : '\n\nStock indicator: only the last month of the period is verified.') : cur.per ? (L ? '\n\nUne seule valeur pour toute la période.' : '\n\nOne value for the whole period.') : ''))}</h3>
-        <label class="xs"><input type="checkbox" ${v.na ? 'checked' : ''} ${dis} onchange="${put('v.' + cur.id + '.na', 'this.checked')}"> ${L ? 'Non applicable au site' : 'Not applicable here'}</label></div>
+        <label class="xs" style="display:flex;gap:6px;align-items:center">${L ? 'Évaluation' : 'Evaluation'} <select ${dis} onchange="${put('v.' + cur.id + '.na', 'this.value')}">
+          ${[['', L ? 'Évalué' : 'Evaluated'], ['NA', L ? 'Non applicable au site' : 'Not applicable here']].concat(dqaWhyL(L)).map(([x, t]) =>
+            `<option value="${x}" ${(v.na === true ? 'NA' : v.na || '') === x ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label></div>
         <div class="small" style="margin:2px 0 6px">${esc(tmQ(f, cur.l || cur.id))}</div>
+        ${v.na ? `<div class="banner b-info" style="margin:6px 0">${L ? 'Non évalué' : 'Not evaluated'} : <b>${esc(dqaWhyTxt(v.na, L))}</b>. ${L ? 'Rien à saisir : l\'indicateur sort des scores et figure en annexe du rapport.' : 'Nothing to enter: the indicator is left out of the scores and listed in the report annex.'}</div>` : ''}
+        <div ${v.na ? 'hidden' : ''}>
         <p class="xs muted" style="margin:2px 0 4px"><b>${esc(DQA_SRC_NOTE)}</b></p>
         <p class="xs muted" style="margin:2px 0 8px">${L ? 'Recompter dans le registre primaire, puis recopier chaque source telle que rapportée. VF = recompté ÷ rapporté × 100' + (split ? ', pour chaque âge et pour le total' : '') + '. VF du trimestre = moyenne des VF mensuels.'
           : 'Recount in the primary register, then copy each source as reported. VF = recounted ÷ reported × 100' + (split ? ', for each age and for the total' : '') + '. Quarter VF = average of the monthly VFs.'}${nd ? (L ? ' Site sans DAMA : DAMA n\'est pas comparé.' : ' Site without DAMA: DAMA is not compared.') : ''}</p>
@@ -16859,7 +16906,8 @@ function viewDqaFill0(formId, sid){
         ${mis.length ? `<div class="banner b-warn" style="margin-top:8px"><b>${L ? 'Les rapports ne concordent pas entre eux' : 'The reports do not agree with each other'}</b>
           <div class="xs">${mis.map(x => esc(dqaRowLab(f, cur, x.m, L)) + ' : ' + x.vs.map(([s, n]) => esc((DQA_SRC[s] || s).replace(/ \(.*\)/, '')) + ' ' + n).join(' · ')).join('<br>')}</div>
           <div class="xs" style="margin-top:4px">${L ? 'Expliquez l\'écart ci-dessous (ex. correction après envoi, saisie tardive ou partielle dans DHIS2, erreur de recopie).' : 'Explain the gap below (e.g. correction after sending, late or partial entry in DHIS2, copying error).'}</div></div>` : ''}
-        <label class="f"><span>${L ? 'Explication des écarts (registre ↔ rapports, et entre RMA, DAMA et DHIS2)' : 'Why the gaps (register ↔ reports, and between RMA, DAMA and DHIS2)'}${need ? ' *' : ''}</span><textarea rows="2" ${dis}
+        </div>
+        <label class="f"><span>${v.na ? (L ? 'Précision' : 'Details') + (v.na === 'OT' ? ' *' : '') : (L ? 'Explication des écarts (registre ↔ rapports, et entre RMA, DAMA et DHIS2)' : 'Why the gaps (register ↔ reports, and between RMA, DAMA and DHIS2)') + (need ? ' *' : '')}</span><textarea rows="2" ${dis}
           onchange="${put('v.' + cur.id + '.why', 'this.value')}">${esc(v.why || '')}</textarea></label></div>
       ${v.na ? '' : `<div class="card"><h3 style="margin:0 0 6px">${L ? 'Documents sources' : 'Source documents'}</h3>
         ${yn('miss', L ? '1. Y a-t-il une indication que des documents sources de la période sont absents ?' : '1. Is there any sign that source documents for the period are missing?', 'missC')}
@@ -16883,8 +16931,8 @@ function viewDqaFill0(formId, sid){
       <div class="tw" style="margin-top:6px"><table class="small"><thead><tr><th>${L ? 'Domaine' : 'Area'}</th>${DQA_SVC.map(([sv]) => `<th>${esc(sv)}</th>`).join('')}<th>${L ? 'Toute la FOSA' : 'Whole facility'}</th></tr></thead><tbody>
       ${(f.layout.sections || []).map(sec => `<tr><td>${esc(sec.fr)}</td>${DQA_SVC.map(([sv]) => `<td class="num">${dqaS3Txt(sc.area[sec.k][sv])}</td>`).join('')}<td class="num"><b>${dqaS3Txt(sc.area[sec.k].all)}</b></td></tr>`).join('')}
       </tbody></table></div></div>`
-      + (f.layout.sections || []).map(sec => `<div class="card"><h3 style="margin:0 0 6px">${esc(sec.fr)}</h3>
-        ${(sec.items || []).filter(it => !it.retired).map(it => { const ac = (d.a || {})[it.id] || {};
+      + (f.layout.sections || []).map(sec => `<div class="card"><h3 style="margin:0 0 6px">${esc(sec.fr)}</h3>${skipCtl('s3:' + sec.k, sec.fr)}
+        ${(sec.items || []).filter(it => !it.retired && !dqaSkip(e, 's3:' + sec.k)).map(it => { const ac = (d.a || {})[it.id] || {};
           const ctl = it.t === 'staff'
             ? `<div class="tw"><table class="small"><thead><tr><th></th><th>${L ? 'Existant' : 'In post'}</th><th>${L ? 'Formé' : 'Trained'}</th><th>%</th><th>${L ? 'Score' : 'Score'}</th><th>N/A</th></tr></thead><tbody>${DQA_SVC.map(([sv, lab]) => {
                 const x = (d.a || {})[it.id + '|' + sv] || {}, p = dqaPct(x.tr, x.ex);
@@ -16903,7 +16951,7 @@ function viewDqaFill0(formId, sid){
     (f.layout.sections || []).forEach(sec => (sec.items || []).filter(it => !it.retired).forEach(it => DQA_SVC.forEach(([sv]) => { if(dqaAns(e, it, sv) === 1) weak.push(it.id + ' (' + sv + ') : ' + tmQ(f, it.q)); })));
     rs.miss.forEach(l => weak.push((L ? 'Registre absent : ' : 'Register missing: ') + l));
     rs.late.forEach(l => weak.push((L ? 'Registre non utilisé ou pas à jour : ' : 'Register not in use or not up to date: ') + l));
-    dqaInds(f).forEach(i => { if(!((d.v || {})[i.id] || {}).na && dqaOff(f, e, i).length) weak.push(i.id + (L ? ' : facteur de vérification hors plage' : ': verification factor out of range')); });
+    dqaInds(f).forEach(i => { if(!dqaNa(e, i) && dqaOff(f, e, i).length) weak.push(i.id + (L ? ' : facteur de vérification hors plage' : ': verification factor out of range')); });
     dqaCoh(f, e).forEach(x => weak.push((L ? 'Chiffres incohérents : ' : 'Inconsistent figures: ') + x));
     const used = new Set(pl.map(p => String(p.p || '')));
     const sts = (v, on) => `<select ${dis} onchange="${on}">${[['OPEN', L ? 'Non résolu' : 'Unresolved'], ['ONGOING', L ? 'En cours' : 'Ongoing'], ['RESOLVED', L ? 'Résolu' : 'Resolved']]
@@ -17109,32 +17157,51 @@ function viewDqaReport(formId, sid){
   if(!f || !s || !e) return '<div class="banner b-err">' + (L ? 'Rien à afficher.' : 'Nothing to show.') + '</div>';
   const d = e.data || {}, hd = d.hd || {}, months = tmMonths(f), s1 = dqaS1(e), sc = dqaS3(f, e), rs = dqaRegSum(e), c = d.s2c || {}, b = (f.layout.vf || DQA_SEED.vf);
   const pc = (p, g, a) => `<span class="chip ${p == null ? '' : p >= g ? 'g' : p >= a ? 'a' : 'r'}">${dqaPctTxt(p)}</span>`;
+  /* Section 2, one block per indicator: its document checks, then each month by age (<15, 15+, Total) (v5.31.0) */
+  const ynT = x => x === '1' ? (L ? 'Oui' : 'Yes') : x === '0' ? (L ? 'Non' : 'No') : '—';
+  const nSk = `<span class="xs">${L ? 'voir l\'annexe' : 'see the annex'}</span>`;
+  const skipP = k => `<p class="rep-skip">${L ? 'Non évalué' : 'Not evaluated'} : <b>${esc(dqaWhyTxt(dqaSkip(e, k), L))}</b> · ${nSk}</p>`;
   const ver = DQA_GRPS.map(([sv, lab]) => { const inds = dqaInds(f).filter(i => i.g === sv); if(!inds.length) return '';
-    const srcs = [...new Set(inds.flatMap(i => dqaSrcs(e, i)))], ds = (d.desc || {})[sv] || {};
-    return `<h4 style="margin:12px 0 4px">${esc(DQA_GRP[sv] || lab)}</h4>
+    const gs = dqaSkip(e, 'g:' + sv);
+    if(gs) return `<h4 class="rep-h4">${esc(DQA_GRP[sv] || lab)}</h4><p class="rep-skip">${L ? 'Non évalué' : 'Not evaluated'} : <b>${esc(dqaWhyTxt(gs, L))}</b> · ${nSk}</p>`;
+    const srcs = [...new Set(inds.flatMap(i => dqaSrcs(e, i)))], ds = (d.desc || {})[sv] || {}, nc = srcs.length + 3;
+    return `<h4 class="rep-h4">${esc(DQA_GRP[sv] || lab)}</h4>
       ${ds.w || ds.c ? `<p class="xs" style="margin:0 0 4px">${L ? 'Description' : 'Description'} : ${ds.w ? '<b>' + (ds.w === 'sim' ? (L ? 'documentation simultanée' : 'documented at the time') : (L ? 'documentation après le service' : 'documented afterwards')) + '</b>' : ''} ${esc(ds.c || '')}</p>` : ''}
-      <div class="tw"><table class="small"><thead><tr><th>${L ? 'Indicateur' : 'Indicator'}</th><th>${L ? 'Mois' : 'Month'}</th><th>${L ? 'Recompté' : 'Recounted'}</th>${srcs.map(x => `<th>${esc(DQA_SRC[x] || x)}</th>`).join('')}<th>${L ? 'Docs absents' : 'Docs missing'}</th><th>${L ? 'Dates hors période' : 'Dates outside'}</th><th>${L ? 'Complétude' : 'Completeness'}</th></tr></thead><tbody>
-      ${inds.map(ind => { const v = (d.v || {})[ind.id] || {};
-        if(v.na) return `<tr><td><b>${esc(ind.id)}</b></td><td colspan="${srcs.length + 5}" class="muted">${L ? 'Non applicable au site' : 'Not applicable here'}</td></tr>`;
-        const rws = dqaRows(f, ind, e), cell = (m, s) => { const t = dqaMonth(e, ind, m, s), p = dqaVf(dqaMonth(e, ind, m, 'REG'), t);
-          return dqaSrcs(e, ind).indexOf(s) < 0 ? '<td class="muted">n/a</td>' : `<td>${t == null ? '—' : t} <span class="chip ${dqaBand(f, p)}">${dqaVfTxt(p)}</span></td>`; };
-        const ages = m => (ind.parts ? `<div class="xs muted">${L ? 'File active + absents 1 mois : ' : 'Active file + 1 month absent: '}${dqaAges(ind).map(a => { const x = v[m + '|' + a] || {}; return (ind.age ? dqaAgeLab(a, L) + ' ' : '') + (x.FA || '—') + ' + ' + (x.A1 || '—'); }).join(' · ')}</div>` : '') + (ind.age ? `<div class="xs muted">${['u15', 'o15'].map(a => dqaAgeLab(a, L) + ' : ' + (dqaMonth(e, ind, m, 'REG', a) == null ? '—' : dqaMonth(e, ind, m, 'REG', a))).join(' · ')}</div>` : '');
-        return rws.map((m, ri) => `<tr><td>${ri ? '' : `<b>${esc(ind.id)}</b><div class="xs muted">${esc(tmQ(f, ind.l || ''))}</div>`}</td><td>${esc(dqaRowLab(f, ind, m, L))}</td>
-            <td>${dqaMonth(e, ind, m, 'REG') == null ? '—' : dqaMonth(e, ind, m, 'REG')}${ages(m)}</td>${srcs.map(x => cell(m, x)).join('')}
-            ${ri ? '<td></td><td></td><td></td>' : `<td rowspan="${rws.length + (rws.length > 1 ? 1 : 0)}">${v.miss === '1' ? (L ? 'Oui' : 'Yes') : v.miss === '0' ? (L ? 'Non' : 'No') : '—'}${v.missC ? '<div class="xs">' + esc(v.missC) + '</div>' : ''}</td>
-              <td rowspan="${rws.length + (rws.length > 1 ? 1 : 0)}">${v.out === '1' ? (L ? 'Oui' : 'Yes') : v.out === '0' ? (L ? 'Non' : 'No') : '—'}${v.outC ? '<div class="xs">' + esc(v.outC) + '</div>' : ''}</td>
-              <td rowspan="${rws.length + (rws.length > 1 ? 1 : 0)}">${dqaPctTxt(dqaPct(v.occD, v.occE))}</td>`}</tr>`).join('')
-          + (rws.length > 1 ? `<tr><td></td><td><b>${L ? 'Trimestre' : 'Quarter'}</b></td><td><b>${dqaQuarter(f, e, ind, 'REG') == null ? '—' : dqaQuarter(f, e, ind, 'REG')}</b></td>${srcs.map(x => dqaSrcs(e, ind).indexOf(x) < 0 ? '<td></td>'
-              : `<td><b>${dqaQuarter(f, e, ind, x) == null ? '—' : dqaQuarter(f, e, ind, x)}</b> <span class="chip ${dqaBand(f, dqaQVf(f, e, ind, x))}">VF ${dqaVfTxt(dqaQVf(f, e, ind, x))}</span></td>`).join('')}</tr>` : '')
-          + (v.why ? `<tr><td colspan="${srcs.length + 6}" class="xs">↳ ${esc(v.why)}</td></tr>` : ''); }).join('')}
+      <div class="tw"><table class="small rep-vf"><thead><tr><th>${L ? 'Mois' : 'Month'}</th><th>${L ? 'Âge' : 'Age'}</th><th>${L ? 'Registre (recompté)' : 'Register (recount)'}</th>${srcs.map(x => `<th>${esc(DQA_SRC[x] || x)}</th>`).join('')}</tr></thead><tbody>
+      ${inds.map(ind => { const v = (d.v || {})[ind.id] || {}, own = dqaSrcs(e, ind);
+        const head = `<tr class="rep-ind"><td colspan="${nc}"><b>${esc(ind.id)}</b> · ${esc(tmQ(f, ind.l || ''))}`;
+        if(v.na) return head + `<div class="xs" style="margin-top:2px">${L ? 'Non évalué' : 'Not evaluated'} : <b>${esc(dqaWhyTxt(v.na, L))}</b>${v.why ? ' — ' + esc(v.why) : ''} · ${nSk}</div></td></tr>`;
+        const occ = dqaPct(v.occD, v.occE);
+        const checks = `<div class="xs" style="margin-top:2px">${L ? 'Documents sources absents' : 'Source documents missing'} : <b>${ynT(v.miss)}</b>${v.missC ? ' (' + esc(v.missC) + ')' : ''}
+          · ${L ? 'Dates hors période' : 'Dates outside the period'} : <b>${ynT(v.out)}</b>${v.outC ? ' (' + esc(v.outC) + ')' : ''}
+          · ${L ? 'Complétude des documents sources' : 'Source document completeness'} : <b>${occ == null ? '—' : esc(v.occD) + ' / ' + esc(v.occE) + ' = ' + dqaPctTxt(occ)}</b></div></td></tr>`;
+        const ages = ind.age ? ['u15', 'o15', ''] : [''];
+        const cell = (m, s, a) => { if(own.indexOf(s) < 0) return '<td class="muted">n/a</td>';
+          const t = dqaMonth(e, ind, m, s, a || undefined), p = dqaVf(dqaMonth(e, ind, m, 'REG', a || undefined), t);
+          return `<td class="num">${t == null ? '—' : t}${p == null ? '' : ` <span class="chip ${dqaBand(f, p)}">${dqaVfTxt(p)}</span>`}</td>`; };
+        const reg = (m, a) => { const t = dqaMonth(e, ind, m, 'REG', a || undefined), x = v[m + '|' + (a || 'all')] || {};
+          return (t == null ? '—' : t) + (ind.parts && a ? `<div class="xs muted">${L ? 'FA' : 'AF'} ${esc(x.FA || '—')} + ${L ? 'abs.' : 'abs.'} ${esc(x.A1 || '—')}</div>` : ''); };
+        const rws = dqaRows(f, ind, e);
+        const body = rws.map(m => ages.map((a, ai) => `<tr${a ? '' : ind.age ? ' class="rep-tot"' : ''}><td>${ai ? '' : '<b>' + esc(dqaRowLab(f, ind, m, L)) + '</b>'}</td><td>${a ? dqaAgeLab(a, L) : 'Total'}</td>
+            <td class="num">${reg(m, a)}</td>${srcs.map(s => cell(m, s, a)).join('')}</tr>`).join('')).join('');
+        const q = rws.length > 1 ? `<tr class="rep-q"><td colspan="2">${L ? 'Trimestre' : 'Quarter'}</td><td class="num">${dqaQuarter(f, e, ind, 'REG') == null ? '—' : dqaQuarter(f, e, ind, 'REG')}</td>${srcs.map(s => own.indexOf(s) < 0 ? '<td></td>'
+            : `<td class="num">${dqaQuarter(f, e, ind, s) == null ? '—' : dqaQuarter(f, e, ind, s)} <span class="chip ${dqaBand(f, dqaQVf(f, e, ind, s))}">VF ${dqaVfTxt(dqaQVf(f, e, ind, s))}</span></td>`).join('')}</tr>` : '';
+        return head + checks + body + q + (v.why ? `<tr><td colspan="${nc}" class="xs">↳ ${esc(v.why)}</td></tr>` : ''); }).join('')}
       </tbody></table></div>`; }).join('');
   const coh = dqaCoh(f, e), ms = dqaMods(f, e, sid), pl = d.plan || [], prevPl = dqaPrevPlan(f, sid), mk = d.prev || {};
   const stl = x => ({ONGOING:L ? 'En cours' : 'Ongoing', RESOLVED:L ? 'Résolu' : 'Resolved'})[x] || (L ? 'Non résolu' : 'Unresolved');
   const comp = DQA_GUIDE.mods.flatMap(m => m.items.filter(it => !DQA_FROM[it.id] && (d.mods || []).includes(m.k)).map(it => ({it, x:(d.a || {})['C' + it.id] || {}})));
   const derived = DQA_GUIDE.mods.flatMap(m => m.items.filter(it => DQA_FROM[it.id]));
+  const skC = d.skipC || {}, skipped = [['s1', L ? 'Section 1 : dossiers patients' : 'Section 1: patient files'], ['s2c', L ? 'Section 2 : complétude et promptitude des rapports' : 'Section 2: completeness and timeliness of reports']]
+    .concat(DQA_GRPS.map(([g, t]) => ['g:' + g, 'Section 2 · ' + t]), (f.layout.sections || []).map(x => ['s3:' + x.k, 'Section 3 · ' + x.fr]))
+    .filter(([k]) => dqaSkip(e, k)).map(([k, t]) => [t, dqaSkip(e, k), skC[k]])
+    .concat(dqaInds(f).filter(i => !dqaSkip(e, 'g:' + i.g) && ((d.v || {})[i.id] || {}).na).map(i => ['Section 2 · ' + i.id, d.v[i.id].na, d.v[i.id].why]));
   return `<div class="card noprint"><div class="row" style="gap:6px"><button class="btn sec sm" onclick="go('#/fm/${dtaaK(formId)}/${dtaaK(sid)}')">‹ ${L ? 'Retour' : 'Back'}</button>
     <button class="btn sm" onclick="printReport()">🖨 ${L ? 'Imprimer / PDF' : 'Print / PDF'}</button></div></div>
-  <div class="card rep-head"><h2 style="margin:0 0 4px">${L ? 'Outil d\'évaluation de routine de la qualité des données (RDQA) — rapport du site' : 'Routine data quality assessment (RDQA) — site report'}</h2>
+  <div class="dqa-rep">
+  <div class="card rep-head"><img class="rep-logo" src="${LOGO_CNLS}" alt="CNLS">
+    <h2 style="margin:0 0 2px;text-align:center">${L ? 'Évaluation de routine de la qualité des données (RDQA)' : 'Routine data quality assessment (RDQA)'}</h2>
+    <p class="small muted" style="margin:0 0 10px;text-align:center">${L ? 'Rapport du site' : 'Site report'} · ${esc(s.facility)} · ${esc(months.join(', '))}</p>
     <table class="small"><tbody>
       <tr><td><b>1. ${L ? 'Région' : 'Region'}</b></td><td>${esc(s.region || 'Ouest')}</td><td><b>4. ${L ? 'RDQA conduit par' : 'RDQA conducted by'}</b></td><td>${esc(hd.team || '')}</td></tr>
       <tr><td><b>2. ${L ? 'District de santé' : 'Health district'}</b></td><td>${esc(s.district)}</td><td><b>5. Cordo / Major UPEC</b></td><td>${esc(hd.cordo || '')}</td></tr>
@@ -17145,15 +17212,16 @@ function viewDqaReport(formId, sid){
       <tr><td><b>${L ? 'Membres de l\'équipe' : 'Team members'}</b></td><td colspan="3">${esc((Array.isArray(hd.mem) ? hd.mem : []).filter(x => x.n).map(x => x.n + (x.fn ? ' (' + x.fn + ')' : '')).join(', ') || '—')}</td></tr></tbody></table>
     <div class="xs muted" style="margin-top:4px">${fmChip(fmStatus(e))} ${esc(e.by || '')}${e.approvedBy ? ' · ' + (L ? 'approuvé par ' : 'approved by ') + esc(e.approvedBy) : ''}</div></div>
   <div class="card"><h3 style="margin:0 0 6px">${L ? 'Section 1 : Documentation dans les dossiers patients et concordance' : 'Section 1: Documentation in patient files and concordance'}</h3>
+    ${dqaSkip(e, 's1') ? skipP('s1') : `
     <p class="small" style="margin:0 0 6px"><b>A.</b> ${L ? 'Échantillon' : 'Sample'} ${esc(s1.a.n || '—')} · ${L ? 'retrouvés' : 'found'} ${esc(s1.a.f || '—')} ${pc(s1.found, 95, 75)} · ${L ? 'temps' : 'time'} ${esc(s1.a.t || '—')} min ${s1.a.c ? '· ' + esc(s1.a.c) : ''}</p>
     <div class="tw"><table class="small"><thead><tr><th>B. ${L ? 'Variable' : 'Variable'}</th><th>${L ? 'Dossier' : 'File'}</th><th>${L ? 'Registre' : 'Register'}</th><th>${L ? 'Concordants' : 'Concordant'}</th><th>%</th><th>${L ? 'Commentaire' : 'Comment'}</th></tr></thead><tbody>
       ${s1.B.map(r => r.x.na ? `<tr><td>${esc(r.l)}</td><td colspan="5" class="muted">N/A</td></tr>` : `<tr><td>${esc(r.l)}</td><td class="num">${esc(r.x.e || '')}</td><td class="num">${esc(r.x.g || '')}</td><td class="num">${esc(r.x.k || '')}</td><td>${pc(r.p, 95, 75)}</td><td class="xs">${esc(r.x.c || '')}</td></tr>`).join('')}</tbody></table></div>
     <div class="tw" style="margin-top:6px"><table class="small"><thead><tr><th>C. ${L ? 'Intrants et traçabilité (10 patients)' : 'Commodities and tracking (10 patients)'}</th><th>/ 10</th><th>%</th><th>${L ? 'Commentaire' : 'Comment'}</th></tr></thead><tbody>
-      ${s1.C.map(r => `<tr><td>${esc(r.l)}</td><td class="num">${r.x.na ? 'N/A' : esc(r.x.n || '')}</td><td>${r.x.na ? '' : pc(r.p, 95, 75)}</td><td class="xs">${esc(r.x.c || '')}</td></tr>`).join('')}</tbody></table></div></div>
+      ${s1.C.map(r => `<tr><td>${esc(r.l)}</td><td class="num">${r.x.na ? 'N/A' : esc(r.x.n || '')}</td><td>${r.x.na ? '' : pc(r.p, 95, 75)}</td><td class="xs">${esc(r.x.c || '')}</td></tr>`).join('')}</tbody></table></div>`}</div>
   <div class="card"><h3 style="margin:0 0 6px">${L ? 'Section 2 : Vérification des données' : 'Section 2: Data verification'}</h3>
-    <div class="tw"><table class="small"><thead><tr><th></th><th>${L ? 'Complétude' : 'Completeness'}</th><th>${L ? 'Promptitude' : 'Timeliness'}</th></tr></thead><tbody>
+    ${dqaSkip(e, 's2c') ? skipP('s2c') : `<div class="tw"><table class="small"><thead><tr><th></th><th>${L ? 'Complétude' : 'Completeness'}</th><th>${L ? 'Promptitude' : 'Timeliness'}</th></tr></thead><tbody>
       <tr><td>${L ? 'RMA (rapport papier)' : 'RMA (paper report)'}</td><td>${esc(c.mohA || '—')} / ${esc(c.mohE || '—')} ${pc(dqaPct(c.mohA, c.mohE), 100, 80)}</td><td>${esc(c.mohT || '—')} / ${esc(c.mohTE || '—')} ${pc(dqaPct(c.mohT, c.mohTE), 100, 80)}</td></tr>
-      <tr><td>${L ? 'Rapports DAMA (en ligne)' : 'DAMA reports (online)'}</td><td>${esc(c.damaA || '—')} / ${esc(c.damaE || '—')} ${pc(dqaPct(c.damaA, c.damaE), 100, 80)}</td><td>${esc(c.damaT || '—')} / ${esc(c.damaTE || '—')} ${pc(dqaPct(c.damaT, c.damaTE), 100, 80)}</td></tr></tbody></table></div>
+      <tr><td>${L ? 'Rapports DAMA (en ligne)' : 'DAMA reports (online)'}</td><td>${esc(c.damaA || '—')} / ${esc(c.damaE || '—')} ${pc(dqaPct(c.damaA, c.damaE), 100, 80)}</td><td>${esc(c.damaT || '—')} / ${esc(c.damaTE || '—')} ${pc(dqaPct(c.damaT, c.damaTE), 100, 80)}</td></tr></tbody></table></div>`}
     ${ver}
     ${coh.length ? `<div class="banner b-err" style="margin-top:8px"><b>${L ? 'Chiffres incohérents' : 'Inconsistent figures'}</b><div class="xs">${coh.map(esc).join('<br>')}</div></div>` : ''}
     <div class="xs muted" style="margin-top:6px">VF = ${L ? 'recompté ÷ rapporté' : 'recounted ÷ reported'} · <span class="chip g">${b.ok[0]}–${b.ok[1]}%</span> ${L ? 'dans la plage' : 'within range'} · <span class="chip a">${b.warn[0]}–${b.warn[1]}%</span> ${L ? 'limite' : 'borderline'} · <span class="chip r">${L ? 'hors plage' : 'outside'}</span>. ${L ? 'VF du trimestre = moyenne des VF mensuels. ' : 'Quarter VF = average of the monthly VFs. '}${esc(DQA_SRC_NOTE)}</div></div>
@@ -17162,7 +17230,8 @@ function viewDqaReport(formId, sid){
     <table class="small"><thead><tr><th></th>${DQA_SVC.map(([sv]) => `<th>${esc(sv)}</th>`).join('')}<th>${L ? 'FOSA' : 'Facility'}</th></tr></thead><tbody>${(f.layout.sections || []).map(sec => `<tr><td>${esc(sec.fr)}</td>${DQA_SVC.map(([sv]) => `<td class="num">${dqaS3Txt(sc.area[sec.k][sv])}</td>`).join('')}<td class="num"><b>${dqaS3Txt(sc.area[sec.k].all)}</b></td></tr>`).join('')}
       <tr><td><b>${L ? 'Toute la formation sanitaire' : 'Whole facility'}</b></td>${DQA_SVC.map(([sv]) => `<td class="num"><b>${dqaS3Txt(sc.svc[sv])}</b></td>`).join('')}<td class="num"><b>${dqaS3Txt(sc.all)}</b></td></tr></tbody></table></div>
     <div class="tw" style="margin-top:8px"><table class="small"><thead><tr><th>N°</th><th>Question</th>${DQA_SVC.map(([sv]) => `<th>${esc(sv)}</th>`).join('')}<th>${L ? 'Commentaire' : 'Comment'}</th></tr></thead><tbody>
-      ${(f.layout.sections || []).flatMap(sec => (sec.items || []).filter(it => !it.retired).map(it => `<tr><td><b>${esc(it.id)}</b></td><td class="xs">${esc(tmQ(f, it.q))}</td>${DQA_SVC.map(([sv]) => { const x = dqaAns(e, it, sv);
+      ${(f.layout.sections || []).flatMap(sec => dqaSkip(e, 's3:' + sec.k) ? [`<tr><td><b>${esc(sec.k)}</b></td><td colspan="${DQA_SVC.length + 2}" class="muted">${esc(sec.fr)} — ${L ? 'non évalué' : 'not evaluated'} : ${esc(dqaWhyTxt(dqaSkip(e, 's3:' + sec.k), L))} · ${nSk}</td></tr>`]
+        : (sec.items || []).filter(it => !it.retired).map(it => `<tr><td><b>${esc(it.id)}</b></td><td class="xs">${esc(tmQ(f, it.q))}</td>${DQA_SVC.map(([sv]) => { const x = dqaAns(e, it, sv);
         return `<td class="num"><span class="chip ${x === 3 ? 'g' : x === 2 ? 'a' : x === 1 ? 'r' : ''}">${x == null ? '—' : x === 'NA' ? 'N/A' : x}</span></td>`; }).join('')}<td class="xs">${esc(((d.a || {})[it.id] || {}).c || '')}</td></tr>`)).join('')}</tbody></table></div>
     <h4 style="margin:12px 0 4px">H.2 — ${L ? 'Registres et fiches de synthèse mensuelles GTR' : 'Registers and monthly GTR summary forms'}</h4>
     <div class="tw"><table class="small"><thead><tr><th>N°</th><th>${L ? 'Registre' : 'Register'}</th><th>${L ? 'Disponible' : 'Available'}</th><th>${L ? 'En usage' : 'In use'}</th><th>${L ? 'À jour' : 'Up to date'}</th></tr></thead><tbody>
@@ -17182,7 +17251,12 @@ function viewDqaReport(formId, sid){
     <h4 style="margin:10px 0 4px">↪ ${L ? 'Compétences dont le niveau est tiré du RDQA' : 'Competencies whose level comes from the RDQA'}</h4>
     <div class="tw"><table class="small"><thead><tr><th>N°</th><th>${L ? 'Compétence' : 'Competency'}</th><th>${L ? 'Niveau' : 'Level'}</th><th>${L ? 'Calcul' : 'Calculation'}</th></tr></thead><tbody>
       ${derived.map(it => `<tr><td>${esc(it.id)}</td><td>${esc(it.q)}</td><td><b>${esc(dqaLvl(f, e, sid, it.id) || '—')}</b></td><td class="xs">${esc(dqaLvlWhy(f, e, sid, it.id))}</td></tr>`).join('')}</tbody></table></div>
-    <h4 style="margin:10px 0 4px">${L ? 'Évaluation du site' : 'Site evaluation'}</h4>${dqaModTable(ms, L)}</div>`;
+    <h4 style="margin:10px 0 4px">${L ? 'Évaluation du site' : 'Site evaluation'}</h4>${dqaModTable(ms, L)}</div>
+  <div class="card rep-annex"><h3 style="margin:0 0 6px">${L ? 'Annexe : sections et indicateurs non évalués' : 'Annex: sections and indicators not evaluated'}</h3>
+    ${skipped.length ? `<div class="tw"><table class="small"><thead><tr><th>N°</th><th>${L ? 'Section / indicateur' : 'Section / indicator'}</th><th>${L ? 'Raison' : 'Reason'}</th><th>${L ? 'Précision' : 'Details'}</th></tr></thead><tbody>
+      ${skipped.map((x, i) => `<tr><td>${i + 1}</td><td>${esc(x[0])}</td><td><b>${esc(dqaWhyTxt(x[1], L))}</b></td><td class="xs">${esc(x[2] || '')}</td></tr>`).join('')}</tbody></table></div>`
+      : `<p class="small muted" style="margin:0">${L ? 'Toutes les sections ont été évaluées.' : 'Every section was evaluated.'}</p>`}</div>
+  </div>`;
 }
 
 /* ------------------------------------------------------------------ list, export, admin */
@@ -17232,7 +17306,7 @@ async function dqaXlsx(formId){
     x1.B.forEach(r => s1.push([u.district, u.facility, r.l, r.x.na ? 'N/A' : r.x.e || '', r.x.g || '', r.x.k || '', r1(r.p)]));
     x1.C.forEach(r => s1.push([u.district, u.facility, 'C · ' + r.l, '', '', r.x.na ? 'N/A' : (r.x.n || '') + ' / 10', r1(r.p)]));
     dqaInds(f).forEach(ind => {
-      const v = (d.v || {})[ind.id] || {}; if(v.na) return;
+      const v = (d.v || {})[ind.id] || {}; if(dqaNa(e, ind)) return;
       vf.push([u.district, u.facility, ind.g || '', ind.id, dqaQuarter(f, e, ind, 'REG')].concat(
         srcs.map(s => dqaSrcs(e, ind).indexOf(s) < 0 ? '' : dqaQuarter(f, e, ind, s) == null ? '' : dqaQuarter(f, e, ind, s)),
         srcs.map(s => dqaSrcs(e, ind).indexOf(s) < 0 ? '' : r1(dqaQVf(f, e, ind, s))), [v.miss === '1' ? 'Oui' : v.miss === '0' ? 'Non' : '', v.out === '1' ? 'Oui' : v.out === '0' ? 'Non' : '', v.why || '']));
