@@ -1140,7 +1140,7 @@ tbody tr:hover{background:var(--brand-tint)}
    NACC powered by ICAP Global Health  © 2025-2026
    ===================================================================== */
 const SHEET_ID = '1tmejPIhf6L2mkL7CkZZ_0Sllcz8-So96Qh4v-SewqAo';
-const APP_VERSION = '5.29.0';
+const APP_VERSION = '5.30.0';
 /* The public dashboard. A separate, online-only page: nothing of it is downloaded
    to a phone. Central level can override this per console in Réglages. */
 /* Relative on purpose. dashboard.html sits beside index.html, so this
@@ -11909,6 +11909,7 @@ setInterval(()=>{
      asked as often as before, a slow one is given room to catch up. */
   if(ROUND_BUSY) return;
   ROUND_BUSY = true;
+  if(DB.d.config.sitesOwed) try{ publishSites(true); }catch(e){}
   const jobs = [];
   jobs.push(pullRemote());
   autoPushDrafts();
@@ -12092,7 +12093,7 @@ function publishSites(force){
                            facility:s.facility || '', status:s.status || 'ACTIVE',
                            version:Number(s.version) || 1,
                            region:s.region || REGION_DEFAULT}))});
-  DB.d.config.sitesPublished = stamp; DB.save();
+  DB.d.config.sitesPublished = stamp; delete DB.d.config.sitesOwed; DB.save();
   audit('SITES_PUBLISH','site', list.length + ' facilities published to the workbook');
   return true;
 }
@@ -16530,46 +16531,59 @@ function damaImport(){
   DAMA_UP.sheets.filter(s => !s.err && Object.keys(s.data).length).forEach(s => { const t = damaTarget(s.mm); if(!t) return;
     (by[t.f.id] = by[t.f.id] || {f:t.f, m:{}}).m[t.ym] = s.data; });
   const ids = Object.keys(by); if(!ids.length) return toast(L ? 'Aucun mois ne correspond à une DQA' : 'No month matches a DQA', 4000);
-  ids.forEach(id => dqaFeedAttach(by[id].f, 'dama', by[id].m, DAMA_UP.file));
+  ids.forEach(id => dqaFeedAttach(by[id].f, {dama:by[id].m}, DAMA_UP.file));
   DB.save(); DAMA_UP = null;
   toast('✓ ' + (L ? 'DAMA importé : les pages DQA se remplissent à leur ouverture' : 'DAMA imported: DQA pages fill in when opened'), 4500); render();
 }
-/* Attach one source's months to a DQA (layout.dama / layout.dhis2) and send the form to the phones. */
-function dqaFeedAttach(f, key, m, file){
-  const old = ((f.layout || {})[key] || {}).m || {}, seedL = id => (DQA_SEED.indicators.find(x => x.id === id) || {}).l;
+/* Attach sources' months to a DQA ({dama:m} / {dhis2:m, scan:m}) and send the form to the phones once. */
+function dqaFeedAttach(f, feeds, file){
+  const seedL = id => (DQA_SEED.indicators.find(x => x.id === id) || {}).l;
   const inds = (f.layout.indicators || []).map(i => i.stock && seedL(i.id) ? Object.assign({}, i, {l:seedL(i.id)}) : i);
   if(!inds.some(i => i.id === 'FILE_ACTIVE')){ const i = inds.findIndex(x => x.id === 'TX_CURR'); inds.splice(i < 0 ? inds.length : i, 0, Object.assign({src:['MOH', 'DAMA', 'DHIS2']}, DQA_FA)); }
-  f.layout = Object.assign({}, f.layout, {indicators:inds, [key]:{at:Date.now(), file, by:(me() || {}).name || '', m:Object.assign({}, old, m)}});
+  const add = {indicators:inds};
+  Object.keys(feeds).forEach(key => { const old = ((f.layout || {})[key] || {}).m || {};
+    add[key] = {at:Date.now(), file, by:(me() || {}).name || '', m:Object.assign({}, old, feeds[key])}; });
+  f.layout = Object.assign({}, f.layout, add);
   f.version = (Number(f.version) || 1) + 1; f.layout.version = f.version;
-  tmPublish(f); audit(key === 'dama' ? 'DAMA_IMPORT' : 'DHIS2_IMPORT', 'form', f.id + ' · ' + Object.keys(m).sort().join(', ') + ' · ' + file);
+  tmPublish(f);
+  Object.keys(feeds).forEach(key => audit(key.toUpperCase() + '_IMPORT', 'form', f.id + ' · ' + Object.keys(feeds[key]).sort().join(', ') + ' · ' + file));
 }
 
-/* ---- DHIS2: the "Données par âge" export, one row per facility × month × indicator (v5.28.0).
-   Only its DHIS2 columns are read (DAMA comes from the DAMA workbook); only "FOSA du projet = Oui"
-   rows of facilities in the register; every sheet with the same header is read, others are listed. */
+/* ---- DHIS2 + Scanform: the matrix's "Données par âge" sheet, one row per facility × month ×
+   indicator (v5.28.0; Scanform and the matrix's indicator codes v5.30.0). Its DAMA columns are never
+   read (DAMA comes from the DAMA workbook); only project / mentorship rows ("Oui") of facilities in
+   the register; every sheet with the same header is read, others are listed. */
 const DHIS_COLS = [['PMTCT_STAT_D', 'Nouvelles CPN1 (HIV 1.11 D)'], ['PMTCT_STAT_N', 'Statut VIH connu en CPN (HIV 1.11 N)'],
   ['PMTCT_ART', 'FE VIH+ sous ARV (HIV 1.7 N)'], ['HTS_TST', 'Testés (HTS_TST)'], ['HTS_POS', 'Positifs (HTS_POS)'],
   ['TX_NEW', 'Mis sous TARV (TX_NEW)'], ['FILE_ACTIVE', 'File active (HIV 1.6 / TX_CURR)']];
+/* layout key ← column prefix in the matrix */
+const DHIS_SRCS = [['dhis2', 'dhis2'], ['scan', 'scanform.form']];
 function dhisParse(sheets){
-  const out = {m:{}, used:[], skipped:[], unknown:[], rows:0}, unk = new Set();
+  const out = {dhis2:{}, scan:{}, used:[], skipped:[], unknown:[], rows:0}, unk = new Set();
   const site = {}; (DB.d.sites || []).forEach(s => { site[damaKey(s.facility)] = s.id; });
   const want = {}; DHIS_COLS.forEach(([id, l]) => { want[damaKey(l)] = id; });
+  /* the matrix writes "HTS_TST – personnes testées": its code, when it is a DQA indicator */
+  const ids = new Set(DQA_SEED.indicators.map(x => x.id));
+  const indOf = v => want[damaKey(v)] || [String(v || '').trim().split(/\s/)[0]].find(c => ids.has(c));
   const n = v => v == null || v === '' || isNaN(+v) ? null : +v;
   const ymOf = v => typeof v === 'number' ? new Date(Math.round((v - 25569) * 864e5)).toISOString().slice(0, 7) : String(v || '').trim().slice(0, 7);
   sheets.forEach(sh => {
     const hi = sh.rows.findIndex(r => r && r.some(c => /^indicateur$/i.test(String(c || '').trim())) && r.some(c => /^dhis2 total$/i.test(String(c || '').trim())));
     if(hi < 0) return out.skipped.push(sh.name);
     const h = {}; sh.rows[hi].forEach((c, i) => { if(c != null) h[String(c).trim().toLowerCase()] = i; });
-    const iF = h['formation sanitaire'], iM = h['mois'], iI = h['indicateur'], iP = h['fosa du projet'], iT = h['dhis2 total'], iU = h['dhis2 < 15 ans'], iO = h['dhis2 15 ans et +'];
+    /* "FOSA du projet" (v5.28) or "FOSA Mentorship Q1FY27" (the v3.2 matrix, misspelt "Mentroship") */
+    const iF = h['formation sanitaire'], iM = h['mois'], iI = h['indicateur'], iP = h[Object.keys(h).find(k => /^fosa (du projet|ment)/.test(k))];
     if([iF, iM, iI].some(x => x === undefined)) return out.skipped.push(sh.name);
     out.used.push(sh.name);
     sh.rows.slice(hi + 1).forEach(r => {
-      if(!r) return; const ind = want[damaKey(r[iI])], t = n(r[iT]);
-      if(!ind || t == null || (iP !== undefined && !/^oui$/i.test(String(r[iP] || '').trim()))) return;
+      if(!r) return; const ind = indOf(r[iI]);
+      if(!ind || (iP !== undefined && !/^oui$/i.test(String(r[iP] || '').trim()))) return;
+      const vals = DHIS_SRCS.map(([k, c]) => [k, [n(r[h[c + ' < 15 ans']]), n(r[h[c + ' 15 ans et +']]), n(r[h[c + ' total']])]]).filter(([, v]) => v[2] != null);
+      if(!vals.length) return;
       const sid = site[damaKey(r[iF])]; if(!sid) return unk.add(String(r[iF]));
       const ym = ymOf(r[iM]); if(!/^\d{4}-\d{2}$/.test(ym)) return;
-      const x = (out.m[ym] = out.m[ym] || {})[sid] = out.m[ym][sid] || {};
-      x[ind] = [n(r[iU]), n(r[iO]), t]; out.rows++;
+      vals.forEach(([k, v]) => { const x = (out[k][ym] = out[k][ym] || {})[sid] = out[k][ym][sid] || {};
+        if(!x[ind]){ x[ind] = v; out.rows++; } });   /* HTS_INDEX comes on two equal rows: one is kept, never both added */
     });
   });
   out.unknown = [...unk]; return out;
@@ -16582,35 +16596,39 @@ async function dhisRead(file){
   catch(e){ DHIS_UP = null; toast(L ? 'Fichier illisible : choisissez le classeur .xlsx DHIS2' : 'Unreadable file: choose the DHIS2 .xlsx workbook', 5000); }
   render();
 }
-/* each DQA with the months of its period found in the upload */
+/* each DQA with the months of its period found in the upload, per source: {f, feeds:{dhis2, scan}} */
 function dhisTargets(p){
-  return fmForms().filter(dqaIs).map(f => { const m = {};
-    (((f.layout || {}).period || {}).months || []).forEach(ym => { if(p.m[ym]) m[ym] = p.m[ym]; });
-    return {f, m}; }).filter(t => Object.keys(t.m).length);
+  return fmForms().filter(dqaIs).map(f => { const feeds = {};
+    DHIS_SRCS.forEach(([k]) => { const m = {};
+      (((f.layout || {}).period || {}).months || []).forEach(ym => { if(p[k][ym]) m[ym] = p[k][ym]; });
+      if(Object.keys(m).length) feeds[k] = m; });
+    return {f, feeds}; }).filter(t => Object.keys(t.feeds).length);
 }
+const dhisMonths = t => DHIS_SRCS.filter(([k]) => t.feeds[k]).map(([k]) => (k === 'scan' ? 'Scanform ' : 'DHIS2 ') + Object.keys(t.feeds[k]).sort().join(', ')).join(' · ');
 function dhisImport(){
   const L = LANG === 'fr'; if(!DHIS_UP || (me() || {}).role !== 'ADMIN') return;
   const ts = dhisTargets(DHIS_UP.p); if(!ts.length) return toast(L ? 'Aucun mois ne correspond à une DQA' : 'No month matches a DQA', 4000);
-  ts.forEach(t => dqaFeedAttach(t.f, 'dhis2', t.m, DHIS_UP.file));
+  ts.forEach(t => dqaFeedAttach(t.f, t.feeds, DHIS_UP.file));
   DB.save(); DHIS_UP = null;
-  toast('✓ ' + (L ? 'DHIS2 importé : les pages DQA se remplissent à leur ouverture' : 'DHIS2 imported: DQA pages fill in when opened'), 4500); render();
+  toast('✓ ' + (L ? 'DHIS2 et Scanform importés : les pages DQA se remplissent à leur ouverture' : 'DHIS2 and Scanform imported: DQA pages fill in when opened'), 4500); render();
 }
 function plnDhis(L){
-  const done = fmForms().filter(f => dqaIs(f) && (f.layout || {}).dhis2).map(f => `<div class="tm-it small"><b>${esc(f.title)}</b> · ${esc(Object.keys(f.layout.dhis2.m || {}).sort().join(', '))}
-      <div class="xs muted">${esc(f.layout.dhis2.file || '')} · ${esc(f.layout.dhis2.by || '')} · ${esc(new Date(f.layout.dhis2.at).toLocaleString(L ? 'fr-FR' : 'en-GB'))}</div></div>`).join('');
+  const done = fmForms().filter(f => dqaIs(f) && ((f.layout || {}).dhis2 || f.layout.scan)).map(f => { const z = f.layout.scan || {}, d = f.layout.dhis2 || z;
+      return `<div class="tm-it small"><b>${esc(f.title)}</b> · ${esc(dhisMonths({feeds:{dhis2:(f.layout.dhis2 || {}).m, scan:z.m}}))}
+      <div class="xs muted">${esc(d.file || '')} · ${esc(d.by || '')} · ${esc(new Date(d.at).toLocaleString(L ? 'fr-FR' : 'en-GB'))}</div></div>`; }).join('');
   let prev = '';
-  if(DHIS_UP){ const p = DHIS_UP.p, ts = dhisTargets(p), yms = Object.keys(p.m).sort();
-    const nSites = new Set(yms.flatMap(ym => Object.keys(p.m[ym]))).size;
+  if(DHIS_UP){ const p = DHIS_UP.p, ts = dhisTargets(p), yms = [...new Set(Object.keys(p.dhis2).concat(Object.keys(p.scan)))].sort();
+    const nSites = new Set(yms.flatMap(ym => Object.keys(p.dhis2[ym] || {}).concat(Object.keys(p.scan[ym] || {})))).size;
     prev = `<div class="tm-it small">${L ? 'Feuille(s) lue(s) : ' : 'Sheet(s) read: '}<b>${esc(p.used.join(', ') || '—')}</b>
         ${p.skipped.length ? `<div class="xs muted">${L ? 'Autres feuilles (ignorées) : ' : 'Other sheets (skipped): '}${esc(p.skipped.join(', '))}</div>` : ''}
         <div>${yms.length ? esc(yms[0] + ' → ' + yms[yms.length - 1]) : '—'} · <span class="chip ${nSites ? 'g' : 'r'}">${nSites} ${L ? 'formation(s) reconnue(s)' : 'facilit(ies) matched'}</span></div>
         ${p.unknown.length ? `<div class="xs" style="color:var(--warn)">${L ? 'FOSA du projet absentes du registre (ignorées) : ' : 'Project facilities not in the register (skipped): '}${esc(p.unknown.join(' · '))}</div>` : ''}</div>
-      ${ts.length ? ts.map(t => `<div class="tm-it small">→ <b>${esc(t.f.title)}</b> : ${esc(Object.keys(t.m).sort().join(', '))}</div>`).join('')
+      ${ts.length ? ts.map(t => `<div class="tm-it small">→ <b>${esc(t.f.title)}</b> : ${esc(dhisMonths(t))}</div>`).join('')
         : `<div class="banner b-warn xs">${L ? 'Aucun mois du fichier ne tombe dans la période d\'une DQA.' : 'No month of the file falls in a DQA period.'}</div>`}`; }
-  return `<div class="card"><h3 style="margin:0 0 4px">${L ? 'Import DHIS2' : 'DHIS2 import'}</h3>
+  return `<div class="card"><h3 style="margin:0 0 4px">${L ? 'Import DHIS2 et Scanform' : 'DHIS2 and Scanform import'}</h3>
       <p class="small muted" style="margin:0 0 8px">${L
-        ? 'Chargez l\'export DHIS2 « Données par âge » (une ligne par FOSA, mois et indicateur). Seule sa colonne DHIS2 est lue : le DAMA vient du classeur DAMA ci-dessus. Il remplit la colonne DHIS2 des pages DQA pour les mois de leur période : PMTCT_STAT_D, PMTCT_STAT_N, PMTCT_ART, HTS_TST, HTS_POS, TX_NEW et la file active. Seules les cases vides sont remplies ; un nouvel envoi ajoute ou remplace des mois.'
-        : 'Upload the DHIS2 "Données par âge" export (one row per facility, month and indicator). Only its DHIS2 columns are read: DAMA comes from the DAMA workbook above. It fills the DHIS2 column of the DQA pages for the months of their period: PMTCT_STAT_D, PMTCT_STAT_N, PMTCT_ART, HTS_TST, HTS_POS, TX_NEW and the active file. Only empty cells are filled; a new upload adds or replaces months.'}</p>
+        ? 'Chargez la matrice « Données par âge » (DHIS2 · DAMA · Scanform, une ligne par FOSA, mois et indicateur). Seules ses colonnes DHIS2 et Scanform.Form sont lues : le DAMA vient du classeur DAMA ci-dessus. Elle remplit les colonnes DHIS2 et Scanform des pages DQA pour les mois de leur période, indicateur par indicateur (code avant « – »). Seules les FOSA marquées « Oui » et les cases vides sont remplies ; un nouvel envoi ajoute ou remplace des mois.'
+        : 'Upload the "Données par âge" matrix (DHIS2 · DAMA · Scanform, one row per facility, month and indicator). Only its DHIS2 and Scanform.Form columns are read: DAMA comes from the DAMA workbook above. It fills the DHIS2 and Scanform columns of the DQA pages for the months of their period, indicator by indicator (the code before "–"). Only facilities marked "Oui" and empty cells are filled; a new upload adds or replaces months.'}</p>
       <input type="file" accept=".xlsx" onchange="dhisRead(this.files[0])">
       ${prev ? `<div style="margin-top:8px">${prev}</div><div class="row" style="gap:6px;margin-top:8px">
         <button class="btn" onclick="dhisImport()">⇪ ${L ? 'Importer' : 'Import'}</button><button class="btn sec" onclick="DHIS_UP=null;render()">${L ? 'Annuler' : 'Cancel'}</button></div>` : ''}
@@ -16619,12 +16637,12 @@ function plnDhis(L){
 /* one site-month's DAMA figure for a DQA indicator, [<15, 15+, total], or null */
 function dqaDamaVal(dm, ym, sid, id){
   const x = ((dm.m || {})[ym] || {})[sid]; if(!x) return null;
-  if(id === 'TX_CURR') return x.FILE_ACTIVE && x.A1 ? x.FILE_ACTIVE.map((v, i) => v + x.A1[i]) : null;
+  if(id === 'TX_CURR' && !x.TX_CURR) return x.FILE_ACTIVE && x.A1 ? x.FILE_ACTIVE.map((v, i) => v + x.A1[i]) : null;
   return x[id] || null;
 }
 /* the uploaded sources: column on the page, key in the layout, stamp on the page */
-const DQA_FEEDS = [['DAMA', 'dama', 'damaAt'], ['DHIS2', 'dhis2', 'dhisAt']];
-/* Fill the page's empty DAMA and DHIS2 cells (and the header's active file, from DAMA) once per upload. */
+const DQA_FEEDS = [['DAMA', 'dama', 'damaAt'], ['DHIS2', 'dhis2', 'dhisAt'], ['SCAN', 'scan', 'scanAt']];
+/* Fill the page's empty DAMA, DHIS2 and Scanform cells (and the header's active file, from DAMA) once per upload. */
 function dqaDamaFill(f, sid){
   const Lo = f.layout || {}, e0 = fmEntry(f.id, sid), yms = (Lo.period || {}).months || [];
   if(e0 && hubSettled(e0)) return;
@@ -17866,7 +17884,8 @@ function plnRegister(L){
             <td style="white-space:nowrap"><button class="btn sec sm" onclick="plnSiteEdit(${K(s.id)})">✎</button>
               <button class="btn sec sm" onclick="plnSiteStatus(${K(s.id)},${closed ? "'ACTIVE'" : "'CLOSED'"})">${closed ? (L ? 'Rouvrir' : 'Reopen') : (L ? 'Fermer' : 'Close')}</button></td></tr>`; }).join('')}</tbody></table></div></div>`;
 }
-function plnSiteSaved(msg){ DB.save(); try{ publishSites(true); }catch(e){} audit('SITE_REGISTER', 'site', msg); render(); }
+/* owed until it is really queued: a publish skipped (offline, busy) is retried on the next sync round (v5.30.0) */
+function plnSiteSaved(msg){ DB.d.config.sitesOwed = true; DB.save(); try{ publishSites(true); }catch(e){} audit('SITE_REGISTER', 'site', msg); render(); }
 function plnSiteAdd(){
   const L = LANG === 'fr', v = id => String((document.getElementById(id) || {}).value || '').trim().replace(/\s+/g, ' ');
   const d = v('pl-d'), a = v('pl-a'), n = v('pl-f');
