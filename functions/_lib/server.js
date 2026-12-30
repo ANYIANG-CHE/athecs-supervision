@@ -20,7 +20,7 @@ var API_BASE = 'https://athecs.pages.dev/api';
  *   4. In the app: Console Super Utilisateur ▸ Paramètres ▸ paste the URL ▸ Save.
  */
 
-var SCRIPT_VERSION = '6.6.0';   // 6: the Cloudflare server   // the app checks this: a mismatch means an old deployment
+var SCRIPT_VERSION = '6.7.0';   // 6: the Cloudflare server   // the app checks this: a mismatch means an old deployment
 
 /* The version of index.html the region is supposed to be running. Every phone
    compares its own APP_VERSION against this on every single pull, and says so
@@ -3144,10 +3144,15 @@ function dashCodes(sites){
 /* A deadline may have been written as a date or as YYYY-MM-DD. Read both. */
 function dashLate(v){
   if(!v) return false;
-  var t = (v instanceof Date) ? v.getTime() : Date.parse(String(v));
-  if(isNaN(t)) return false;
-  var today = new Date(); today.setHours(0, 0, 0, 0);
-  return t < today.getTime();
+  var d = dashDay(v);
+  return !!d && d < dashDay(new Date());
+}
+/* The day in Cameroon. A date typed in the workbook is midnight there, which is still the
+   day before in GMT: read in GMT it was shown, and called overdue, one day early. (v6.7.0) */
+function dashDay(v){
+  if(/^\d{4}-\d{2}-\d{2}$/.test(String(v))) return String(v);
+  var d = (v instanceof Date) ? v : new Date(String(v || ''));
+  return isNaN(d.getTime()) ? '' : Utilities.formatDate(d, 'Africa/Douala', 'yyyy-MM-dd');
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -3649,7 +3654,7 @@ function dashAtlas(label, sites, cycles, byTime, weight){
     var t = tms(r.submitted_at) || tms(r.updated_at) || 0;
     var cur = (best[key] || (best[key] = {}))[slot];
     if(!cur || t > cur.t || (t === cur.t && String(r.visit_id) > String(cur.id))){
-      best[key][slot] = {t:t, id:String(r.visit_id), date:fmtDate(r.visit_date),
+      best[key][slot] = {t:t, id:String(r.visit_id), date:dashDay(r.visit_date),
                          sub:tms(r.submitted_at) || 0};
       /* THE SCORES, AS THE APP COMPUTED THEM. Read once, here, for the one
          supervision that speaks for this facility in this slot. */
@@ -3681,8 +3686,18 @@ function dashAtlas(label, sites, cycles, byTime, weight){
     var v = voice[vid];
     if(!scored[v.key + '|' + v.slot]) needFallback[vid] = 1;
   });
+  /* ---- one percentage per question, the one the app stored with the answer ----
+     Never its numerator or denominator. A question asked once per month is the mean
+     of its months. (v6.7.0) */
+  var perQ = {};
   rowsOf('ANSWERS').forEach(function(a){
     var vid0 = String(a.visit_id || '');
+    var vq = voice[vid0];
+    if(vq && a.score_pct !== '' && a.score_pct != null && isFinite(Number(a.score_pct))){
+      var kq = vq.key + '|' + vq.slot, code = String(a.question_code || '').replace(/M\d{6}$/, '');
+      var pq = perQ[kq] || (perQ[kq] = {});
+      (pq[code] || (pq[code] = [])).push(Number(a.score_pct));
+    }
     if(!needFallback[vid0]) return;
     var v = voice[vid0]; if(!v) return;
     if(String(a.na || '') === 'OUI') return;          // N/A carries no number
@@ -3706,6 +3721,22 @@ function dashAtlas(label, sites, cycles, byTime, weight){
       if(sec){ var q = o.psec[sec] || (o.psec[sec] = [0,0]); q[0] += N; q[1] += D; }
     }
   });
+
+  var qOut = function(key, slot){
+    var m = perQ[key + '|' + slot]; if(!m) return null;
+    var o = {}; Object.keys(m).forEach(function(c){
+      o[c] = Math.round(m[c].reduce(function(x, y){ return x + y; }, 0) / m[c].length * 10) / 10; });
+    return o;
+  };
+
+  /* ---- recommendations of the supervisions shown: question code, deadline, status — never the text ---- */
+  var recs = rowsOf('ACTIONS').map(function(r){
+    var v = voice[String(r.visit_id || '')]; if(!v) return null;
+    var p = v.key.split('|'); if(!siteIdx[p[1]]) return null;
+    var st = String(r.status || '').toUpperCase(); if(st !== 'RESOLVED' && st !== 'ONGOING') st = 'OPEN';
+    return {c:p[0], s:p[1], ap:v.slot === 'a', f:String(r.question_code || '').replace(/M\d{6}$/, ''),
+            st:st, due:dashDay(r.deadline), late:st !== 'RESOLVED' && !!dashLate(r.deadline)};
+  }).filter(function(x){ return x; });
 
   /* ---- recommendations, counts only, per cycle and facility ---- */
   var acts = {};
@@ -3757,6 +3788,9 @@ function dashAtlas(label, sites, cycles, byTime, weight){
       }
     }
     if(c.rt) row.rtUp = c.rtUp;
+    var qa = qOut(key, 'a'), pqa = qOut(key, 's');
+    if(qa) row.qa = qa;
+    if(pqa) row.pqa = pqa;
 
     if(SA){
       row.n = SA.n; row.d = SA.d;
@@ -3788,6 +3822,8 @@ function dashAtlas(label, sites, cycles, byTime, weight){
     var kind = '';
     var head = String(r.layout || '');
     if(head.indexOf('"kind":"ahd"') >= 0) kind = 'ahd';
+    else if(head.indexOf('"kind":"tm"') >= 0) kind = 'tm';
+    else if(head.indexOf('"kind":"dqa"') >= 0) kind = 'dqa';
     else if(head.indexOf('"kind":"fm"') >= 0 || /milestone/i.test(String(r.title||''))) kind = 'fm';
     return {id:String(r.form_id), title:String(r.title || ''), kind:kind,
             status:String(r.status || '')};
@@ -3830,6 +3866,10 @@ function dashAtlas(label, sites, cycles, byTime, weight){
     }),
     plans: plans,
     cells: cells,
+    recs: recs,
+    questions: rowsOf('QUESTIONS').map(function(r){
+      return {id:String(r.question_code || ''), sec:String(r.section || ''), q:String(r.question_fr || '')};
+    }).filter(function(x){ return x.id; }),
     forms: forms,
     pages: pages
   };

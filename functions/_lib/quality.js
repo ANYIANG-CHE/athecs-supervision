@@ -102,8 +102,10 @@ export function codeOf(text, L){
 /* q: {forms, entries, recs, sites: Set of published ids, late: date → bool, tms: any → ms} */
 export function dashQuality(q){
   const forms = [], peer = {};
+  /* an archived quarter stays: it is the past of every trend. One archived with nothing submitted was a test. */
+  const used = new Set(q.entries.filter(r => SETTLED[String(r.status || '').toUpperCase()]).map(r => String(r.form_id || '')));
   q.forms.forEach(r => {
-    const st = String(r.status || '').toUpperCase(); if(st === 'DRAFT' || st === 'ARCHIVED') return;
+    const st = String(r.status || '').toUpperCase(); if(st === 'DRAFT' || (st === 'ARCHIVED' && !used.has(String(r.form_id)))) return;
     if(!/"kind":"(dqa|tm)"/.test(String(r.layout || ''))) return;
     const L = parse(String(r.layout || '') + String(r.layout2 || '') + String(r.layout3 || '') + String(r.layout4 || ''));
     if(!L || !(L.period || {}).key || L.level === 'district') return;
