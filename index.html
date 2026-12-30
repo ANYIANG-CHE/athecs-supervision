@@ -1157,7 +1157,7 @@ tbody tr:hover{background:var(--brand-tint)}
    NACC powered by ICAP Global Health  © 2025-2026
    ===================================================================== */
 const SHEET_ID = '1tmejPIhf6L2mkL7CkZZ_0Sllcz8-So96Qh4v-SewqAo';
-const APP_VERSION = '5.32.0';
+const APP_VERSION = '5.33.0';
 /* The public dashboard. A separate, online-only page: nothing of it is downloaded
    to a phone. Central level can override this per console in Réglages. */
 /* Relative on purpose. dashboard.html sits beside index.html, so this
@@ -16267,6 +16267,11 @@ function dqaMonth(e, ind, m, src, age){
   if(t == null && !age && ind.age) t = dqaN(((v[m + '|all']) || {})[src]);
   return t;
 }
+/* a source that gives this month as a total, not by age: Scanform's index testing always, any other when it was imported so (v5.33.0) */
+function dqaTotOnly(e, ind, m, src){
+  const v = (dqaD(e).v || {})[ind.id] || {}, x = a => dqaN((v[m + '|' + a] || {})[src]);
+  return !!ind.age && src !== 'REG' && x('u15') == null && x('o15') == null && (x('all') != null || (src === 'SCAN' && /^HTS_INDEX/.test(ind.id)));
+}
 function dqaQuarter(f, e, ind, src){ let t = null; dqaRows(f, ind, e).forEach(m => { const x = dqaMonth(e, ind, m, src); if(x != null) t = (t || 0) + x; }); return t; }
 function dqaVf(reg, rep){
   if(reg == null || rep == null) return null;
@@ -16307,6 +16312,7 @@ function dqaMis(f, e, ind){
 }
 /* the source farthest from 100 %, for the list */
 function dqaWorst(f, e, ind){
+  if(dqaNa(e, ind)) return null;
   let w = null; dqaSrcs(e, ind).forEach(s => { const p = dqaQVf(f, e, ind, s); if(p != null && (w == null || Math.abs(p - 100) > Math.abs(w - 100))) w = p; });
   return w;
 }
@@ -16319,7 +16325,7 @@ function dqaCoh(f, e){
   const L = LANG === 'fr', by = {}, out = [];
   dqaInds(f, true).forEach(i => { by[i.id] = i; });
   DQA_COH.forEach(([a, b]) => {
-    const A = by[a], B = by[b]; if(!A || !B || A.off || B.off) return;
+    const A = by[a], B = by[b]; if(!A || !B || A.off || B.off || dqaNa(e, A) || dqaNa(e, B)) return;
     dqaRows(f, A, e).forEach(m => ['REG'].concat(dqaSrcs(e, A)).forEach(s => {
       const x = dqaMonth(e, A, m, s), y = dqaMonth(e, B, m, s);
       if(x != null && y != null && x > y) out.push(`${a} (${x}) > ${b} (${y}) · ${dqaRowLab(f, A, m, L)} · ${s === 'REG' ? (L ? 'registre' : 'register') : DQA_SRC[s] || s}`);
@@ -16728,7 +16734,7 @@ function dqaDamaFill(f, sid){
   const e = dqaTouch(f.id, sid), d = e.data;
   todo.forEach(([src, k, st]) => { const dm = Lo[k];
     dqaInds(f).forEach(ind => {
-      if(!dqaSrcs(e, ind).includes(src) || ((d.v || {})[ind.id] || {}).na) return;
+      if(!dqaSrcs(e, ind).includes(src)) return;   /* also when marked not evaluated: out of the scores, and there if it is evaluated after all */
       const at = ym => dqaDamaVal(dm, ym, sid, ind.id);
       dqaRows(f, ind, e).forEach(m => {
         let val = null;
@@ -16887,10 +16893,10 @@ function viewDqaFill0(formId, sid){
       const inp = (m, a, s) => s === 'REG' && cur.parts
         ? `<div class="dqa-parts"><label class="xs">${L ? 'File active' : 'Active file'} ${one(m, a, s, 'FA', 4.5)}</label><label class="xs">+ ${L ? 'Absents 1 mois' : '1 month absent'} ${one(m, a, s, 'A1', 4.5)}</label>
             <span class="xs">= <b>${dqaN(((v[m + '|' + a]) || {}).REG) == null ? '—' : v[m + '|' + a].REG}</b></span></div>`
-        : one(m, a, s, s);
+        : split && dqaTotOnly(e, cur, m, s) ? `<span class="xs muted">${L ? 'total seul' : 'total only'}</span>` : one(m, a, s, s);
       const chip = (m, a, s) => { const p = dqaVf(dqaMonth(e, cur, m, 'REG', a), dqaMonth(e, cur, m, s, a)); return s === 'REG' || p == null ? '' : ` <span class="chip ${dqaBand(f, p)}">${dqaVfTxt(p)}</span>`; };
       const rows = dqaRows(f, cur, e).map(m => dqaAges(cur).map((a, ai) => `<tr><td>${ai ? '' : '<b>' + esc(dqaRowLab(f, cur, m, L)) + '</b>'}</td><td>${dqaAgeLab(a, L)}</td>${srcs.map(s => `<td style="white-space:nowrap">${inp(m, a, s)}${split ? chip(m, a, s) : chip(m, undefined, s)}</td>`).join('')}</tr>`).join('')
-        + (split ? `<tr class="dqa-tot"><td></td><td><b>Total</b></td>${srcs.map(s => { const t = dqaMonth(e, cur, m, s); return `<td style="white-space:nowrap"><b>${t == null ? '—' : t}</b>${chip(m, undefined, s)}</td>`; }).join('')}</tr>` : '')).join('');
+        + (split ? `<tr class="dqa-tot"><td></td><td><b>Total</b></td>${srcs.map(s => { const t = dqaMonth(e, cur, m, s); return `<td style="white-space:nowrap">${dqaTotOnly(e, cur, m, s) ? one(m, 'all', s, s) : `<b>${t == null ? '—' : t}</b>`}${chip(m, undefined, s)}</td>`; }).join('')}</tr>` : '')).join('');
       const qrow = `<tr><td colspan="2"><b>${cur.stock ? (L ? 'Mois le plus récent' : 'Most recent month') : cur.per ? (L ? 'Période' : 'Period') : (L ? 'Trimestre' : 'Quarter')}</b></td>${srcs.map(s => {
         const t = dqaQuarter(f, e, cur, s), p = s === 'REG' ? null : dqaQVf(f, e, cur, s);
         return `<td style="white-space:nowrap"><b>${t == null ? '—' : t}</b>${s === 'REG' ? '' : ` <span class="chip ${dqaBand(f, p)}" title="${L ? 'moyenne des facteurs mensuels' : 'average of the monthly factors'}">VF ${dqaVfTxt(p)}</span>`}</td>`; }).join('')}</tr>`;
@@ -16910,7 +16916,7 @@ function viewDqaFill0(formId, sid){
         <div ${v.na ? 'hidden' : ''}>
         <p class="xs muted" style="margin:2px 0 4px"><b>${esc(DQA_SRC_NOTE)}</b></p>
         <p class="xs muted" style="margin:2px 0 8px">${L ? 'Recompter dans le registre primaire, puis recopier chaque source telle que rapportée. VF = recompté ÷ rapporté × 100' + (split ? ', pour chaque âge et pour le total' : '') + '. VF du trimestre = moyenne des VF mensuels.'
-          : 'Recount in the primary register, then copy each source as reported. VF = recounted ÷ reported × 100' + (split ? ', for each age and for the total' : '') + '. Quarter VF = average of the monthly VFs.'}${nd ? (L ? ' Site sans DAMA : DAMA n\'est pas comparé.' : ' Site without DAMA: DAMA is not compared.') : ''}</p>
+          : 'Recount in the primary register, then copy each source as reported. VF = recounted ÷ reported × 100' + (split ? ', for each age and for the total' : '') + '. Quarter VF = average of the monthly VFs.'}${nd ? (L ? ' Site sans DAMA : DAMA n\'est pas comparé.' : ' Site without DAMA: DAMA is not compared.') : ''}${split && srcs.some(s => dqaRows(f, cur, e).some(m => dqaTotOnly(e, cur, m, s))) ? (L ? ' « Total seul » : la source ne donne pas l\'âge ; son total se vérifie et se corrige sur la ligne Total.' : ' “Total only”: the source does not give the age; check and correct its total on the Total row.') : ''}</p>
         <div class="tw"><table><thead><tr><th>${L ? 'Mois' : 'Month'}</th><th>${L ? 'Âge' : 'Age'}</th>${srcs.map(s => `<th>${esc(s === 'REG' ? (L ? 'Registre (recompté)' : 'Register (recount)') : (DQA_SRC[s] || s))}</th>`).join('')}</tr></thead>
         <tbody>${rows}${qrow}</tbody></table></div>
         ${coh.length ? `<div class="banner b-err" style="margin-top:8px"><b>${L ? 'Chiffres incohérents' : 'Inconsistent figures'}</b><div class="xs">${coh.map(esc).join('<br>')}</div></div>` : ''}
@@ -17192,7 +17198,7 @@ function viewDqaReport(formId, sid){
         const ages = ind.age ? ['u15', 'o15', ''] : [''];
         const cell = (m, s, a) => { if(own.indexOf(s) < 0) return '<td class="muted">n/a</td>';
           const t = dqaMonth(e, ind, m, s, a || undefined), p = dqaVf(dqaMonth(e, ind, m, 'REG', a || undefined), t);
-          return `<td class="num">${t == null ? '—' : t}${p == null ? '' : ` <span class="chip ${dqaBand(f, p)}">${dqaVfTxt(p)}</span>`}</td>`; };
+          return `<td class="num">${t == null ? (a && dqaTotOnly(e, ind, m, s) && dqaMonth(e, ind, m, s) != null ? `<span class="xs muted">${L ? 'total seul' : 'total only'}</span>` : '—') : t}${p == null ? '' : ` <span class="chip ${dqaBand(f, p)}">${dqaVfTxt(p)}</span>`}</td>`; };
         const reg = (m, a) => { const t = dqaMonth(e, ind, m, 'REG', a || undefined), x = v[m + '|' + (a || 'all')] || {};
           return (t == null ? '—' : t) + (ind.parts && a ? `<div class="xs muted">${L ? 'FA' : 'AF'} ${esc(x.FA || '—')} + ${L ? 'abs.' : 'abs.'} ${esc(x.A1 || '—')}</div>` : ''); };
         const rws = dqaRows(f, ind, e);
@@ -17329,6 +17335,7 @@ async function dqaXlsx(formId){
         srcs.map(s => dqaSrcs(e, ind).indexOf(s) < 0 ? '' : r1(dqaQVf(f, e, ind, s))), [v.miss === '1' ? 'Oui' : v.miss === '0' ? 'Non' : '', v.out === '1' ? 'Oui' : v.out === '0' ? 'Non' : '', v.why || '']));
       dqaRows(f, ind, e).forEach(m => dqaAges(ind).forEach(a => (ind.parts ? ['FA', 'A1'] : []).concat(['REG'], dqaSrcs(e, ind)).forEach(s => {
         const x = dqaN((v[m + '|' + a] || {})[s]); if(x != null) det.push([u.district, u.facility, ind.id, dqaRowLab(f, ind, m, L), dqaAgeLab(a, L), s, x]); })));
+      dqaRows(f, ind, e).forEach(m => dqaSrcs(e, ind).filter(s => dqaTotOnly(e, ind, m, s)).forEach(s => { const x = dqaMonth(e, ind, m, s); if(x != null) det.push([u.district, u.facility, ind.id, dqaRowLab(f, ind, m, L), 'Total', s, x]); }));
     });
     secs.forEach(sec => (sec.items || []).filter(it => !it.retired).forEach(it => sys.push([u.district, u.facility, it.id, tmQ(f, it.q)].concat(DQA_SVC.map(([sv]) => r1(dqaAns(e, it, sv))), [((d.a || {})[it.id] || {}).c || '']))));
     DQA_REGS.forEach(g => { const x = (d.reg || {})[g.id] || {}; reg.push([u.district, u.facility, g.l].concat(x.na ? ['N/A', '', ''] : [x.a ? 'Oui' : 'Non', x.a ? (x.u ? 'Oui' : 'Non') : '', x.a && x.u ? (x.j ? 'Oui' : 'Non') : ''])); });

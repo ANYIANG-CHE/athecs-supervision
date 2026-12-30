@@ -407,7 +407,7 @@ svg.chart .cross{stroke:var(--axis);stroke-width:1;stroke-dasharray:3 3;opacity:
    The page now states its OWN version, beside the server's, and says so out
    loud when the two do not match. A deployment that is half done should
    announce itself. */
-const PAGE_VERSION = '5.8.7';
+const PAGE_VERSION = '6.6.0';
 const API   = 'https://athecs.pages.dev/api';   // v5.14.0: the Cloudflare server
 const TOKEN = 'ATHECS-DASH-2026';
 
@@ -418,7 +418,7 @@ let J = null, A = null, LANG = 'fr', VIEW = 'cy';
    which is not what happened in the field and told nobody anything. Work feeds
    this page the moment it is SUBMITTED; whether it has been validated is then a
    switch, and choosing "validated only" says what it set aside and why. */
-let F = {cycle:'', region:'', district:'', site:'', section:'', prov:true};
+let F = {cycle:'', q:'', region:'', district:'', site:'', section:'', prov:true};
 let SORT = {k:'name', dir:1};
 let QTXT = '';
 
@@ -1035,11 +1035,14 @@ function drawFilters(){
   const dirty = F.region || F.district || F.site || F.section || F.prov;
   $('#fbar').innerHTML = `
   <div class="fbar">
-    <label class="grow">${esc(T('cycle'))}
+    ${QTABS.includes(VIEW) ? `<label class="grow">${W('Trimestre', 'Quarter')}
+      <select onchange="F.q=this.value;draw()">
+        ${VIEW === 'fu' ? opt('', F.q, T('all')) : ''}${qList(qT()).slice().reverse().map(q => opt(q.key, VIEW === 'fu' ? F.q : qCur().key, q.key)).join('')}
+      </select></label>` : `<label class="grow">${esc(T('cycle'))}
       <select onchange="F.cycle=this.value;F.site=F.site;draw()">
         ${((A && A.cycles) || []).slice().reverse().map(c =>
           opt(c.id, F.cycle, c.name + (c.status === 'OPEN' ? ' ●' : ''))).join('')}
-      </select></label>
+      </select></label>`}
     ${regions.length > 1 ? `<label class="grow">${esc(T('reg'))}
       <select onchange="F.region=this.value;F.district='';F.site='';draw()">
         ${opt('', F.region, T('allf'))}${regions.map(r => opt(r, F.region, r)).join('')}
@@ -1052,7 +1055,7 @@ function drawFilters(){
       <select onchange="F.site=this.value;draw()">
         ${opt('', F.site, T('allf'))}${facs.map(s => opt(s.id, F.site, s.name)).join('')}
       </select></label>
-    ${secs.length ? `<label class="grow">${esc(T('theme'))}
+    ${secs.length && !QTABS.includes(VIEW) ? `<label class="grow">${esc(T('theme'))}
       <select onchange="F.section=this.value;draw()">
         ${opt('', F.section, T('all'))}${secs.map(s => opt(s, F.section, s)).join('')}
       </select></label>` : ''}
@@ -1063,7 +1066,7 @@ function drawFilters(){
       </span></label>
     ${dirty ? `<button class="clearf" onclick="F.region='';F.district='';F.site='';F.section='';F.prov=false;draw()">↺ ${esc(T('clear'))}</button>` : ''}
   </div>
-  ${valNote()}`;
+  ${QTABS.includes(VIEW) ? qNote() : valNote()}`;
 }
 
 /* WHAT "VALIDATED ONLY" IS ACTUALLY HIDING.                           (v5.6.5)
@@ -1121,6 +1124,9 @@ function drawTabs(){
   const tabs = [['cy', T('stand')], ['pf', T('perfTab')], ['fac', T('fac')]];
   if(inst.length) tabs.push(['ins', T('ins')]);
   if(inst.some(f => f.kind === 'ahd')) tabs.push(['ahd', T('ahd')]);
+  if(qHas('dqa')) tabs.push(['dqa', 'DQA']);
+  if(qHas('tm')) tabs.push(['mt', W('Mentorat', 'Mentorship')]);
+  if(qHas('dqa') || qHas('tm')) tabs.push(['fu', W('Suivi', 'Follow-up')]);
   const names = tabs.map(t => t[0]);
   if(!names.includes(VIEW)) VIEW = 'cy';
   $('#tabs').innerHTML = tabs.map(t =>
@@ -2076,7 +2082,7 @@ function xpSave(blob, name){
   setTimeout(() => URL.revokeObjectURL(u), 4000);
 }
 function xpSub(){
-  return [placeLabel(), (cycleById(F.cycle) || {}).name || '', F.prov ? T('allSubs') : T('valOnly'),
+  return [placeLabel(), QTABS.includes(VIEW) ? (VIEW === 'fu' && !F.q ? '' : qCur().key) : (cycleById(F.cycle) || {}).name || '', F.prov ? T('allSubs') : T('valOnly'),
           new Date().toLocaleDateString(LANG === 'fr' ? 'fr-FR' : 'en-GB')].filter(Boolean).join(' · ');
 }
 async function xpRun(btn, kind){
@@ -2193,6 +2199,254 @@ async function xpPptx(P, g, title, file){
   await p.writeFile({fileName:file + '.pptx'});
 }
 
+/* =====================================================================
+   DQA · MENTORSHIP · FOLLOW-UP                                  (v5.9.0)
+
+   Three tabs over J.quality (server 6.6.0, functions/_lib/quality.js). They have
+   their own quarter (F.q): the quarterly forms are not supervision cycles. An older
+   server sends no `quality` and the tabs are simply absent.
+   Figures, codes and statuses only: the written recommendation, its root cause and
+   the person responsible are never sent to this public page.
+   ===================================================================== */
+const QTABS = ['dqa', 'mt', 'fu'];
+const W = (fr, en) => LANG === 'fr' ? fr : en;
+const QSRC = {MOH:'RMA', DAMA:'DAMA', DHIS2:'DHIS2', SCAN:'Scanform'};
+const QNA = {NE:['Non évalué', 'Not evaluated'], NI:['Non mis en œuvre', 'Not implemented'], NR:['Pas de registre', 'No register'], ND:['Pas de données', 'No data'], OT:['Autre raison', 'Other reason'], NA:['Non applicable', 'Not applicable']};
+const QC = {g:'var(--good)', a:'var(--warn)', r:'var(--crit)', n:'var(--neutral)'};
+let QALL = {};   /* lists opened in full */
+function Q(){ return J && J.quality && (J.quality.quarters || []).length ? J.quality : null; }
+const qHas = t => !!Q() && Q().quarters.some(q => q[t]);
+const qT = () => VIEW === 'mt' ? 'tm' : VIEW === 'dqa' ? 'dqa' : '';
+/* the quarters that have this tab's form (all of them for the follow-up) */
+const qList = t => Q().quarters.filter(q => t ? q[t] : true);
+function qCur(){ const l = qList(qT()); return l.find(q => q.key === F.q) || l[l.length - 1]; }
+function qPrev(t, key){ const l = qList(t).filter(q => q.key < key); return l[l.length - 1] || null; }
+const qRows = (t, key) => Q()[t].filter(r => r.q === key && (F.prov || r.ap) && placeOk(siteById(r.s)));
+const qRecs = key => Q().rec.filter(r => (!key || r.q === key) && (F.prov || r.ap) && placeOk(siteById(r.s)));
+const qName = id => (siteById(id) || {}).name || id;
+const qDis = id => (siteById(id) || {}).district || '';
+const qMean = xs => { xs = xs.filter(x => x != null); return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null; };
+const qNum = v => v == null ? '—' : String(Math.round(v * 10) / 10).replace('.', LANG === 'fr' ? ',' : '.');
+const qPc = v => v == null ? '—' : v === 'inf' ? '∞' : Math.round(v) + (LANG === 'fr' ? ' %' : '%');
+const qMon = ym => ym ? new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1, 1).toLocaleDateString(LANG === 'fr' ? 'fr-FR' : 'en-GB', {month:'short'}) : W('période', 'period');
+const qDay = d => d ? d.split('-').reverse().join('/') : '—';
+const qChip = (c, txt, ttl) => `<span class="chip"${ttl ? ` title="${esc(ttl)}"` : ''}><span class="dot" style="background:${QC[c]}"></span>${esc(txt)}</span>`;
+/* the DQA's own bands, as the site report colours them */
+function qBand(v, key){
+  if(v === 'inf') return 'r'; if(typeof v !== 'number') return '';
+  const b = (Q().quarters.find(q => q.key === key) || {}).vf || {}, ok = b.ok || [95, 105], wn = b.warn || [90, 110];
+  return v >= ok[0] && v <= ok[1] ? 'g' : v >= wn[0] && v <= wn[1] ? 'a' : 'r';
+}
+const qDev = v => v === 'inf' ? 1e6 : Math.abs(v - 100);
+/* every monthly factor of a page: {s, i, src, m, v, b}; a month not reported has v 'x' and no band */
+function qFacts(r){
+  const out = [];
+  Object.keys(r.v).forEach(i => Object.keys(r.v[i]).filter(s => s !== 'm').forEach(src => r.v[i][src].forEach((v, k) => {
+    if(v != null) out.push({s:r.s, i, src, m:r.v[i].m[k], v, b:qBand(v, r.q)}); })));
+  return out;
+}
+const qWorst = fs => fs.filter(f => f.b).sort((a, b) => qDev(b.v) - qDev(a.v))[0] || null;
+const qIn = fs => { const n = fs.filter(f => f.b); return n.length ? n.filter(f => f.b === 'g').length / n.length * 100 : null; };
+const qDir = v => v === 'inf' || v > 100 ? W('sous-rapporté', 'under-reported') : W('sur-rapporté', 'over-reported');
+/* the mentorship's own levels */
+function qLvl(p){
+  return p == null ? ['n', '—'] : p < 50 ? ['r', W('Remédiation urgente', 'Urgent remediation')] : p < 75 ? ['a', W('Remédiation nécessaire', 'Remediation needed')]
+    : p < 95 ? ['n', W('Mentorat continu', 'Continuous mentorship')] : ['g', W('Bonnes pratiques à maintenir', 'Sustain best practice')];
+}
+const qText = (t, id) => String((Q().text || {})[t + ':' + id] || '');
+function qFind(r){   /* what a recommendation is about, in the form's own words */
+  if(r.k === 'ind') return r.f + ' : ' + W('écart de données', 'data gap');
+  if(r.k === 'reg') return W('Registre absent ou pas à jour', 'Register missing or not up to date');
+  if(r.k === 'q' || r.k === 'sys') return r.f + ' · ' + qText(r.t, r.f);
+  return W('Autre problème observé', 'Other observed issue');
+}
+/* the same finding at this facility's next assessed quarter: 'back' | 'ok' | '' (not re-checked) */
+function qBack(r){
+  if(!r.f) return '';
+  const n = Q()[r.t].filter(x => x.s === r.s && x.q > r.q && (F.prov || x.ap)).sort((a, b) => a.q < b.q ? -1 : 1)[0];
+  if(!n) return '';
+  if(r.k === 'ind'){ const f = n.v[r.f] ? qFacts(n).filter(x => x.i === r.f && x.b) : []; return !f.length ? '' : f.some(x => x.b !== 'g') ? 'back' : 'ok'; }
+  if(r.k === 'q'){ const p = n.it[r.f]; return p == null ? '' : p < 100 ? 'back' : 'ok'; }
+  if(r.k === 'sys') return n.sec[r.f.split('.')[0]] == null ? '' : n.wk.includes(r.f) ? 'back' : 'ok';
+  return '';
+}
+function qMore(id, list, n){   /* the first n, and a button for the rest */
+  return {rows:QALL[id] ? list : list.slice(0, n), btn:list.length > n ? `<button class="clearf" style="margin-top:8px" onclick="QALL['${id}']=!QALL['${id}'];draw()">${
+    QALL[id] ? W('Réduire', 'Show fewer') : W('Tout afficher', 'Show all') + ' (' + list.length + ')'}</button>` : ''};
+}
+function qTable(title, sub, head, rows, more){
+  return `<div class="card" style="margin-top:14px"><h3>${esc(title)}</h3>${sub ? `<p class="sub">${sub}</p>` : ''}
+    ${rows.length ? xpBar(title) : ''}<div class="scrollx"><table class="mx"><thead><tr>${head.map(h => `<th style="cursor:default">${esc(h)}</th>`).join('')}</tr></thead>
+    <tbody>${rows.join('') || `<tr><td colspan="${head.length}" class="empty">${esc(T('noData'))}</td></tr>`}</tbody></table></div>${more || ''}</div>`;
+}
+const qTile = (k, v, n, c) => `<div class="tile"><span class="edge" style="background:${QC[c || 'n']}"></span><div class="k">${esc(k)}</div><div class="v">${v}</div><div class="n">${n}</div></div>`;
+const qPick = id => `class="nm rowc" onclick="F.site=${jsArg(id)};draw();scrollTo(0,0)"`;
+const qDelta = (now, was, u) => now == null || was == null ? '' : (now - was >= 0 ? '+' : '−') + qNum(Math.abs(now - was)) + u + ' ' + W('par rapport au trimestre précédent', 'on the previous quarter');
+
+/* who has submitted: planned facilities of the quarter, in the place */
+function qProgress(t, q){
+  const st = {}; Q().state.filter(x => x.t === t && x.q === q.key).forEach(x => { st[x.s] = x.st; });
+  const plan = q[t].plan ? new Set(q[t].plan) : null;
+  const ss = sitesAll().filter(s => placeOk(s) && (!plan || plan.has(s.id) || st[s.id]));
+  const c = {none:0, started:0, returned:0, waiting:0, verified:0}; ss.forEach(s => { c[st[s.id] || 'none']++; });
+  return {c, n:ss.length, sub:c.waiting + c.verified, todo:ss.filter(s => !st[s.id] || st[s.id] === 'started')};
+}
+function qProgCard(p){
+  return `<div class="card" style="margin-top:14px"><h3>${W('Avancement', 'Progress')}</h3>
+    <div class="row wide"><span class="lab">${esc(placeLabel())}</span>${stack(p.c, p.n)}<span class="val">${p.sub}/${p.n}</span></div>
+    <div class="legend">${ORDER.slice().reverse().filter(k => p.c[k]).map(k => `<span><i style="background:${STATE[k].c};${k === 'none' ? 'box-shadow:inset 0 0 0 1px var(--ring)' : ''}"></i>${esc(T(STATE[k].w))} : ${p.c[k]}</span>`).join('')}</div>
+    ${p.todo.length ? `<p class="sub" style="margin:9px 0 0">${W('Pas encore soumis : ', 'Not submitted yet: ')}${esc(p.todo.slice(0, 12).map(s => s.name).join(', '))}${p.todo.length > 12 ? ' … +' + (p.todo.length - 12) : ''}</p>` : ''}</div>`;
+}
+
+/* ---------------------------------------------------------------- what to do next
+   Fixed rules, the same for every facility; each line says why it is there. */
+function qGuideDqa(q){
+  const rows = qRows('dqa', q.key), pq = qPrev('dqa', q.key), was = {}, out = [];
+  if(pq) qRows('dqa', pq.key).forEach(r => qFacts(r).forEach(f => { if(f.b === 'a' || f.b === 'r') was[f.s + '|' + f.i + '|' + f.src] = 1; }));
+  rows.forEach(r => { const fs = qFacts(r);
+    Object.keys(r.v).forEach(i => { const off = fs.filter(f => f.i === i && (f.b === 'r' || f.b === 'a')); if(!off.length) return;
+      const rep = off.filter(f => was[f.s + '|' + f.i + '|' + f.src]), w = qWorst(rep.length ? rep : off); if(!rep.length && w.b !== 'r') return;
+      out.push({p:rep.length ? 1 : 2, x:qDev(w.v), s:r.s, t:W('Revoir ', 'Review ') + i + W(' avec le site : recompter et corriger ', ' with the site: recount and correct ') + QSRC[w.src],
+        y:qPc(w.v) + ' (' + QSRC[w.src] + ', ' + qMon(w.m) + ') : ' + qDir(w.v) + (rep.length ? W(' ; déjà hors plage au trimestre précédent', '; already out of range last quarter') : ''), w:W('Mentor S&E', 'M&E mentor')}); });
+    const by = {}; fs.filter(f => f.v === 'x').forEach(f => { (by[f.src] = by[f.src] || new Set()).add(f.i); });
+    Object.keys(by).forEach(src => out.push({p:2, x:by[src].size, s:r.s, t:W('Compléter ', 'Complete ') + QSRC[src],
+      y:W('Chiffre manquant : ', 'Figure missing: ') + [...by[src]].join(', '), w:src === 'DHIS2' ? W('Équipe du district', 'District team') : W('Formation sanitaire', 'Facility')})); });
+  const secs = {}; rows.forEach(r => Object.keys(r.sec).forEach(k => { if(r.sec[k] < 2) (secs[k] = secs[k] || []).push(r.s); }));
+  Object.keys(secs).filter(k => secs[k].length >= 3).forEach(k => out.push({p:2, x:secs[k].length, t:W('Séance de groupe : ', 'Group session: ') + (qText('dqa', k) || k),
+    y:secs[k].length + W(' sites sous 2 sur 3', ' sites under 2 out of 3'), w:W('Équipe régionale S&E', 'Regional M&E team')}));
+  return out;
+}
+function qGuideTm(q){
+  const rows = qRows('tm', q.key), pq = qPrev('tm', q.key), was = {}, out = [];
+  if(pq) qRows('tm', pq.key).forEach(r => { was[r.s] = r.all; });
+  rows.forEach(r => { if(r.all == null) return;
+    if(r.all < 50) out.push({p:1, x:100 - r.all, s:r.s, t:W('Visite de remédiation urgente', 'Urgent remediation visit'), y:W('Score global ', 'Overall score ') + qPc(r.all), w:W('Mentor clinique', 'Clinical mentor')});
+    else if(was[r.s] != null && r.all < was[r.s] - 5) out.push({p:2, x:was[r.s] - r.all, s:r.s, t:W('Comprendre la baisse avec le site', 'Find out with the site why it fell'), y:qPc(was[r.s]) + ' → ' + qPc(r.all), w:W('Mentor clinique', 'Clinical mentor')});
+  });
+  const ks = [...new Set(rows.flatMap(r => Object.keys(r.sec)))];
+  ks.forEach(k => { const low = rows.filter(r => r.sec[k] != null && r.sec[k] < 75), avg = qMean(rows.map(r => r.sec[k]));
+    if(low.length >= 3) out.push({p:avg < 50 ? 1 : 2, x:low.length, t:W('Séance de groupe : ', 'Group session: ') + (qText('tm', k) || k), y:low.length + W(' sites sous 75 %, moyenne ', ' sites under 75%, average ') + qPc(avg), w:W('Équipe de mentorat', 'Mentorship team')});
+    else low.filter(r => r.sec[k] < 50).forEach(r => out.push({p:2, x:100 - r.sec[k], s:r.s, t:W('Accompagner le site : ', 'Coach the site: ') + (qText('tm', k) || k), y:qPc(r.sec[k]), w:W('Mentor', 'Mentor')})); });
+  return out;
+}
+function qGuideFu(recs){
+  const late = {}, back = {}, none = {}, gone = {}, out = [];
+  recs.forEach(r => { if(r.late) (late[r.s] = late[r.s] || []).push(r); if(r.st === 'RESOLVED' && qBack(r) === 'back') (back[r.s] = back[r.s] || []).push(r); if(r.st !== 'RESOLVED' && !r.due) none[r.s] = (none[r.s] || 0) + 1; });
+  Object.keys(back).forEach(s => out.push({p:1, x:back[s].length, s, t:W('Reprendre l’analyse des causes : le problème est revenu', 'Redo the root cause analysis: the problem came back'), y:[...new Set(back[s].map(r => r.f))].join(', '), w:W('Mentor', 'Mentor')}));
+  Object.keys(late).forEach(s => out.push({p:1, x:late[s].length, s, t:W('Relancer le site', 'Chase the site'), y:late[s].length + W(' recommandation(s) en retard, la plus ancienne depuis le ', ' overdue recommendation(s), oldest due ') + qDay(late[s].map(r => r.due).sort()[0]), w:W('Équipe du district', 'District team')}));
+  recs.forEach(r => { if(r.st !== 'RESOLVED' && qBack(r) === 'ok') gone[r.s] = (gone[r.s] || 0) + 1; });
+  Object.keys(gone).forEach(s => out.push({p:3, x:gone[s], s, t:W('Vérifier puis clôturer dans l’application', 'Check, then close in the app'), y:gone[s] + W(' recommandation(s) non résolue(s) dont le problème n’a plus été constaté', ' unresolved recommendation(s) whose problem was no longer found'), w:W('Mentor', 'Mentor')}));
+  Object.keys(none).forEach(s => out.push({p:3, x:none[s], s, t:W('Fixer un délai', 'Set a deadline'), y:none[s] + W(' recommandation(s) ouverte(s) sans date', ' open recommendation(s) without a date'), w:W('Mentor', 'Mentor')}));
+  return out;
+}
+function qGuide(list){
+  const l = list.sort((a, b) => a.p - b.p || b.x - a.x), m = qMore('guide' + VIEW, l, 12);
+  return qTable(W('Que faire ensuite', 'What to do next'), W('Calculé par des règles fixes : d’abord ce qui se répète ou est en retard, puis les plus grands écarts.', 'Worked out by fixed rules: what repeats or is overdue first, then the largest gaps.'),
+    [W('Formation sanitaire', 'Facility'), W('Priorité', 'Priority'), W('Étape', 'Step'), W('Pourquoi', 'Why'), W('Qui', 'Who')],
+    m.rows.map(g => `<tr>${g.s ? `<td ${qPick(g.s)}>${esc(qName(g.s))}<span class="s-only">${esc(qDis(g.s))}</span></td>` : `<td class="nm">${W('Plusieurs sites', 'Several sites')}</td>`}
+      <td>${qChip(g.p === 1 ? 'r' : g.p === 2 ? 'a' : 'n', g.p)}</td><td>${esc(g.t)}</td><td>${esc(g.y)}</td><td>${esc(g.w)}</td></tr>`), m.btn);
+}
+const qResolved = rs => ({n:rs.length, ok:rs.filter(r => r.st === 'RESOLVED').length, on:rs.filter(r => r.st === 'ONGOING' && !r.late).length, late:rs.filter(r => r.late).length});
+function qRecTile(t, key){ const x = qResolved(qRecs(key).filter(r => r.t === t));
+  return qTile(W('Recommandations résolues', 'Recommendations resolved'), x.ok + ' / ' + x.n, x.late + W(' en retard', ' overdue'), x.late ? 'r' : x.n && x.ok === x.n ? 'g' : 'n'); }
+const qEmpty = () => `<div class="card" style="margin-top:14px"><div class="empty">${W('Rien de soumis pour cette sélection.', 'Nothing submitted for this selection.')}</div></div>`;
+const qHead = (t, q) => `<h2>${esc(t)}</h2><p class="sub">${esc(placeLabel())} · ${esc(q.key)}${q.months.length ? ' (' + esc(q.months.map(qMon).join(', ')) + ')' : ''}</p>`;
+
+function viewDqa(){
+  const q = qCur(), rows = qRows('dqa', q.key), fs = rows.flatMap(qFacts), pq = qPrev('dqa', q.key), p = qProgress('dqa', q);
+  const now = qIn(fs), was = pq ? qIn(qRows('dqa', pq.key).flatMap(qFacts)) : null, sys = qMean(rows.map(r => r.sys)), miss = fs.filter(f => f.v === 'x').length;
+  const srcs = ['MOH', 'DAMA', 'DHIS2', 'SCAN'].filter(s => fs.some(f => f.src === s));
+  const inds = [...new Set(rows.flatMap(r => Object.keys(r.v).concat(Object.keys(r.na))))].filter(i => fs.some(f => f.i === i));
+  const secs = [...new Set(rows.flatMap(r => Object.keys(r.sec)))].sort();
+  const cell = (r, i) => { if(r.na[i]) return qChip('n', W(...(QNA[r.na[i]] || QNA.NA)));
+    const f = fs.filter(x => x.s === r.s && x.i === i), w = qWorst(f), x = f.filter(y => y.v === 'x');
+    if(w && w.b !== 'g') return qChip(w.b, qPc(w.v) + ' ' + QSRC[w.src], qMon(w.m) + ' · ' + qDir(w.v));
+    if(x.length) return qChip('a', QSRC[x[0].src] + W(' manquant', ' missing'), x.map(y => QSRC[y.src] + ' ' + qMon(y.m)).join(', '));
+    return w ? qChip('g', qPc(w.v)) : '—'; };
+  const one = F.site && rows[0];
+  const detail = !one ? '' : qTable(W('Détail du site, mois par mois', 'Site detail, month by month'), W('Facteur de vérification du total : recompté dans le registre ÷ rapporté × 100.', 'Verification factor of the total: recounted in the register ÷ reported × 100.'),
+    [W('Indicateur', 'Indicator'), W('Mois', 'Month')].concat(srcs.map(s => QSRC[s])),
+    Object.keys(one.v).flatMap(i => one.v[i].m.map((m, k) => `<tr><td class="nm">${k ? '' : esc(i)}</td><td>${esc(qMon(m))}</td>${srcs.map(s => { const v = (one.v[i][s] || [])[k];
+      return `<td>${v == null ? '—' : v === 'x' ? qChip('a', W('manquant', 'missing')) : qChip(qBand(v, q.key), qPc(v))}</td>`; }).join('')}</tr>`))
+      .concat(Object.keys(one.na).map(i => `<tr><td class="nm">${esc(i)}</td><td colspan="${srcs.length + 1}">${qChip('n', W(...(QNA[one.na[i]] || QNA.NA)))}</td></tr>`)));
+  const m = qMore('dqaf', rows.slice().sort((a, b) => { const x = r => { const w = qWorst(fs.filter(f => f.s === r.s)); return w ? qDev(w.v) : -1; }; return x(b) - x(a); }), 25);
+  return qHead(W('Qualité des données (DQA)', 'Data quality (DQA)'), q) + `
+  <div class="tiles">
+    ${qTile(W('DQA soumises', 'DQAs submitted'), p.sub + ' / ' + p.n, p.c.verified + W(' approuvées', ' approved'))}
+    ${qTile(W('Chiffres dans la plage', 'Figures in range') + '', qPc(now), qDelta(now, was, ' pts') || W('entre les seuils du DQA', 'within the DQA’s limits'), now == null ? 'n' : now >= 90 ? 'g' : now >= 70 ? 'a' : 'r')}
+    ${qTile(W('Score du système', 'System score'), sys == null ? '—' : qNum(sys) + ' / 3', miss + W(' chiffre(s) mensuel(s) manquant(s)', ' monthly figure(s) missing'), sys == null ? 'n' : sys >= 2.5 ? 'g' : sys >= 1.5 ? 'a' : 'r')}
+    ${qRecTile('dqa', q.key)}</div>
+  ${qProgCard(p)}
+  ${!rows.length ? qEmpty() : detail + qGuide(qGuideDqa(q))
+  + (one ? '' : qTable(W('Chaque formation sanitaire', 'Each facility'), W('L’écart le plus grand du trimestre, avec la source en cause. Touchez un site pour son détail.', 'The largest gap of the quarter, with the source concerned. Touch a site for its detail.'),
+      [W('Formation sanitaire', 'Facility'), W('Dans la plage', 'In range')].concat(inds), m.rows.map(r => `<tr><td ${qPick(r.s)}>${esc(qName(r.s))}<span class="s-only">${esc(qDis(r.s))}</span></td>
+        <td class="num">${qPc(qIn(fs.filter(f => f.s === r.s)))}</td>${inds.map(i => `<td>${cell(r, i)}</td>`).join('')}</tr>`), m.btn))
+  + qTable(W('Quelle source est en cause', 'Which source is at fault'), W('Sur-rapporté : la source donne plus que le registre. Sous-rapporté : elle donne moins.', 'Over-reported: the source gives more than the register. Under-reported: it gives less.'),
+      ['Source', W('Chiffres comparés', 'Figures compared'), W('Dans la plage', 'In range'), W('Sur-rapportés', 'Over-reported'), W('Sous-rapportés', 'Under-reported'), W('Manquants', 'Missing')],
+      srcs.map(s => { const f = fs.filter(x => x.src === s), c = f.filter(x => x.b), off = c.filter(x => x.b !== 'g'), un = off.filter(x => x.v === 'inf' || x.v > 100).length;
+        return `<tr><td class="nm">${QSRC[s]}</td><td class="num">${c.length}</td><td class="num">${qPc(qIn(f))}</td><td class="num">${off.length - un}</td><td class="num">${un}</td><td class="num">${f.length - c.length}</td></tr>`; }))
+  + qTable(W('Système de gestion des données', 'Data management system'), W('Moyenne des sites, sur 3.', 'Average of the sites, out of 3.'), [W('Domaine', 'Area'), 'Score', W('Sites sous 2', 'Sites under 2')],
+      secs.map(k => { const xs = rows.map(r => r.sec[k]).filter(x => x != null), a = qMean(xs); return `<tr><td class="nm">${esc(qText('dqa', k) || k)}</td><td>${qChip(a >= 2.5 ? 'g' : a >= 1.5 ? 'a' : 'r', qNum(a))}</td><td class="num">${xs.filter(x => x < 2).length}</td></tr>`; }))}`;
+}
+
+function viewMent(){
+  const q = qCur(), rows = qRows('tm', q.key), pq = qPrev('tm', q.key), old = pq ? qRows('tm', pq.key) : [], p = qProgress('tm', q);
+  const avg = qMean(rows.map(r => r.all)), oavg = qMean(old.map(r => r.all)), was = {}; old.forEach(r => { was[r.s] = r.all; });
+  const secs = [...new Set(rows.flatMap(r => Object.keys(r.sec)))].sort(), low = rows.filter(r => r.all != null && r.all < 75).length;
+  const lv = v => { const l = qLvl(v); return qChip(l[0], l[1]); };
+  const its = {}; rows.forEach(r => Object.keys(r.it).forEach(i => (its[i] = its[i] || []).push(r.it[i])));
+  const weak = Object.keys(its).map(i => ({i, n:its[i].length, bad:its[i].filter(x => x < 75).length, a:qMean(its[i])})).filter(x => x.bad).sort((a, b) => a.a - b.a || b.bad - a.bad);
+  const m = qMore('tmf', rows.slice().sort((a, b) => (a.all == null ? 999 : a.all) - (b.all == null ? 999 : b.all)), 25), w = qMore('tmq', weak, 12);
+  return qHead(W('Mentorat technique', 'Technical mentorship'), q) + `
+  <div class="tiles">
+    ${qTile(W('Mentorats soumis', 'Mentorships submitted'), p.sub + ' / ' + p.n, p.c.verified + W(' approuvés', ' approved'))}
+    ${qTile(W('Score moyen', 'Average score'), qPc(avg), qDelta(avg, oavg, ' pts') || W('moyenne des sites', 'average of the sites'), qLvl(avg)[0])}
+    ${qTile(W('Sites sous 75 %', 'Sites under 75%'), low + ' / ' + rows.length, W('à remédier', 'need remediation'), low ? 'a' : 'g')}
+    ${qRecTile('tm', q.key)}</div>
+  ${qProgCard(p)}
+  ${!rows.length ? qEmpty() : qGuide(qGuideTm(q))
+  + qTable(W('Score par domaine', 'Score by area'), W('Moyenne des sites, comparée au trimestre précédent', 'Average of the sites, compared with the previous quarter') + (pq ? ' (' + esc(pq.key) + ').' : W(' (pas encore de trimestre précédent).', ' (no previous quarter yet).')),
+      [W('Domaine', 'Area'), W('Avant', 'Before'), W('Maintenant', 'Now'), W('Niveau', 'Level'), W('Sites sous 75 %', 'Sites under 75%')],
+      secs.map(k => { const a = qMean(rows.map(r => r.sec[k])); return `<tr><td class="nm">${esc(qText('tm', k) || k)}</td><td class="num">${qPc(qMean(old.map(r => r.sec[k])))}</td><td class="num"><b>${qPc(a)}</b></td><td>${lv(a)}</td><td class="num">${rows.filter(r => r.sec[k] != null && r.sec[k] < 75).length}</td></tr>`; }))
+  + qTable(W('Questions les plus faibles', 'Weakest questions'), '', [W('Question', 'Question'), W('Moyenne', 'Average'), W('Sites sous 75 %', 'Sites under 75%')],
+      w.rows.map(x => `<tr><td class="nm">${esc(x.i)} · ${esc(qText('tm', x.i))}</td><td class="num">${qPc(x.a)}</td><td class="num">${x.bad} / ${x.n}</td></tr>`), w.btn)
+  + qTable(W('Chaque formation sanitaire', 'Each facility'), W('Du score le plus bas au plus haut.', 'Lowest score first.'), [W('Formation sanitaire', 'Facility'), W('Avant', 'Before'), W('Maintenant', 'Now'), W('Niveau', 'Level')].concat(secs.map(k => (qText('tm', k) || k).replace(/^[^.]*\. */, ''))),
+      m.rows.map(r => `<tr><td ${qPick(r.s)}>${esc(qName(r.s))}<span class="s-only">${esc(qDis(r.s))}</span></td><td class="num">${qPc(was[r.s])}</td><td class="num"><b>${qPc(r.all)}</b></td><td>${lv(r.all)}</td>${secs.map(k => `<td class="num">${qPc(r.sec[k])}</td>`).join('')}</tr>`), m.btn)}`;
+}
+
+function viewFollow(){
+  const q = F.q ? qCur() : null, recs = qRecs(q && q.key), x = qResolved(recs), open = x.n - x.ok - x.on - x.late;
+  const back = recs.filter(r => r.st === 'RESOLVED' && qBack(r) === 'back').length;
+  const seg = [['g', x.ok, W('résolues', 'resolved')], ['a', x.on, W('en cours', 'ongoing')], ['n', open, W('ouvertes, pas en retard', 'open, not overdue')], ['r', x.late, W('en retard', 'overdue')]];
+  const by = {}; recs.forEach(r => { const d = F.district || F.site ? r.s : qDis(r.s); (by[d] = by[d] || []).push(r); });
+  const rank = r => r.late ? 0 : r.st === 'RESOLVED' ? (qBack(r) === 'back' ? 1 : 4) : r.st === 'ONGOING' ? 2 : 3;
+  const m = qMore('fu', recs.slice().sort((a, b) => rank(a) - rank(b) || (a.due || '9').localeCompare(b.due || '9')), 40);
+  /* a problem "comes back" only if it had been closed; otherwise the next visit found it still there, or gone */
+  const chk = r => { const b = qBack(r), done = r.st === 'RESOLVED'; return !b ? '—' : b === 'back' ? qChip('r', done ? W('Revenu', 'Came back') : W('Toujours présent', 'Still there'))
+    : qChip('g', done ? W('Confirmé', 'Confirmed') : W('Plus constaté', 'No longer found')); };
+  return `<h2>${W('Suivi des recommandations', 'Follow-up of recommendations')}</h2><p class="sub">${esc(placeLabel())} · ${q ? esc(q.key) : W('tous les trimestres', 'all quarters')} · ${W('DQA et mentorat', 'DQA and mentorship')}</p>
+  <div class="tiles">
+    ${qTile(W('Résolues', 'Resolved'), x.ok + ' / ' + x.n, x.n ? qPc(x.ok / x.n * 100) : '—', 'g')}
+    ${qTile(W('En cours', 'Ongoing'), x.on, W('dans les délais', 'not overdue'), 'a')}
+    ${qTile(W('En retard', 'Overdue'), x.late, W('délai dépassé, non résolues', 'past the deadline, unresolved'), x.late ? 'r' : 'n')}
+    ${qTile(W('Problèmes revenus', 'Problems that came back'), back, W('résolus, puis de nouveau constatés', 'resolved, then found again'), back ? 'r' : 'n')}</div>
+  ${!recs.length ? qEmpty() : `<div class="card" style="margin-top:14px"><h3>${W('Où en sont les recommandations', 'Where the recommendations stand')}</h3><span class="stack" style="margin-top:8px">${seg.filter(s => s[1]).map(s => `<i style="width:${s[1] / x.n * 100}%;background:${QC[s[0]]}" data-t="${esc(s[2])} — ${s[1]}"></i>`).join('')}</span>
+    <div class="legend">${seg.map(s => `<span><i style="background:${QC[s[0]]}"></i>${s[1]} ${esc(s[2])}</span>`).join('')}</div></div>`
+  + qGuide(qGuideFu(recs))
+  + qTable(F.district || F.site ? W('Par formation sanitaire', 'By facility') : W('Par district', 'By district'), '', [F.district || F.site ? W('Formation sanitaire', 'Facility') : 'District', 'Total', W('Résolues', 'Resolved'), W('En cours', 'Ongoing'), W('En retard', 'Overdue'), '% ' + W('résolues', 'resolved')],
+      Object.keys(by).map(k => ({k, y:qResolved(by[k])})).sort((a, b) => b.y.late - a.y.late || a.y.ok / a.y.n - b.y.ok / b.y.n).map(({k, y}) => `<tr><td class="nm">${esc(F.district || F.site ? qName(k) : k || '—')}</td><td class="num">${y.n}</td><td class="num">${y.ok}</td><td class="num">${y.on}</td><td class="num"${y.late ? ' style="color:var(--crit);font-weight:650"' : ''}>${y.late}</td><td class="num">${qPc(y.ok / y.n * 100)}</td></tr>`))
+  + qTable(W('Chaque recommandation', 'Each recommendation'), W('En retard d’abord. « Revu » : ce que la visite suivante a constaté.', 'Overdue first. “Re-checked”: what the next visit found.'),
+      [W('Formation sanitaire', 'Facility'), 'Source', W('Constat', 'Finding'), W('Délai', 'Due'), W('Statut', 'Status'), W('Revu', 'Re-checked')],
+      m.rows.map(r => `<tr><td ${qPick(r.s)}>${esc(qName(r.s))}<span class="s-only">${esc(qDis(r.s))}</span></td><td>${r.t === 'dqa' ? 'DQA' : W('Mentorat', 'Mentorship')} ${esc(r.q)}</td><td>${esc(qFind(r))}</td><td class="num">${qDay(r.due)}</td>
+        <td>${r.late ? qChip('r', W('En retard', 'Overdue')) : r.st === 'RESOLVED' ? qChip('g', W('Résolue', 'Resolved')) : r.st === 'ONGOING' ? qChip('a', W('En cours', 'Ongoing')) : qChip('n', W('Ouverte', 'Open'))}</td><td>${chk(r)}</td></tr>`), m.btn)}
+  <div class="note">${W('Le texte des recommandations, leurs causes et les responsables restent dans l’application, après connexion. C’est aussi là que leur statut se met à jour.', 'The text of the recommendations, their causes and the people responsible stay in the app, behind sign-in. Their status is updated there too.')}</div>`;
+}
+/* what "validated only" leaves out, on these tabs */
+function qNote(){
+  const t = qT(), k = VIEW === 'fu' && !F.q ? '' : qCur().key, l = (t ? Q()[t] : Q().dqa.concat(Q().tm)).filter(r => (!k || r.q === k) && placeOk(siteById(r.s))), ap = l.filter(r => r.ap).length;
+  return F.prov || !l.length ? '' : `<p class="note" style="margin-top:8px">${W('Validées seulement : <b>' + ap + '</b> sur <b>' + l.length + '</b> soumission(s).', 'Validated only: <b>' + ap + '</b> of <b>' + l.length + '</b> submission(s).')}</p>`;
+}
+
 function drawBody(){
   drillClose();                      /* a panel must never outlive the view it came from */
   $('#app').innerHTML =
@@ -2200,6 +2454,9 @@ function drawBody(){
     : VIEW === 'pf'  ? viewPerformance()
     : VIEW === 'ins' ? viewInstruments()
     : VIEW === 'ahd' ? viewAhd()
+    : VIEW === 'dqa' ? viewDqa()
+    : VIEW === 'mt'  ? viewMent()
+    : VIEW === 'fu'  ? viewFollow()
     : viewCycle();
   /* the stacked segments carry their own tooltip text */
   [...document.querySelectorAll('.stack i[data-t]')].forEach(el => {

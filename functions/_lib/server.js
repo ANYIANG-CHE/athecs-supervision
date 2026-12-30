@@ -2,6 +2,7 @@
    It runs on gas.js, which gives it the workbook calls over D1. Secrets come from
    the environment through configure(): none is written in this file. */
 import {SpreadsheetApp, LockService, Session, Logger, ContentService, Utilities, DriveApp, FILES} from './gas.js';
+import {dashQuality} from './quality.js';
 var API_BASE = 'https://athecs.pages.dev/api';
 /**
  * INTEGRATED SUPERVISION WEST REGION — Projet ATHECS
@@ -19,7 +20,7 @@ var API_BASE = 'https://athecs.pages.dev/api';
  *   4. In the app: Console Super Utilisateur ▸ Paramètres ▸ paste the URL ▸ Save.
  */
 
-var SCRIPT_VERSION = '6.5.2';   // 6: the Cloudflare server   // the app checks this: a mismatch means an old deployment
+var SCRIPT_VERSION = '6.6.0';   // 6: the Cloudflare server   // the app checks this: a mismatch means an old deployment
 
 /* The version of index.html the region is supposed to be running. Every phone
    compares its own APP_VERSION against this on every single pull, and says so
@@ -3487,6 +3488,12 @@ function dashPayload(wantCycle){
       });
     })(),
     ahd: dashAhd(label),
+    /* DQA, mentorship and their follow-up: figures and codes only, see quality.js */
+    quality: (function(){
+      var ids = new Set(sites.map(function(s){ return s.id; }));
+      try{ return dashQuality({forms:rowsOf('FORMS'), entries:rowsOf('FORM_ENTRIES'), recs:rowsOf('REC_STATUS'), sites:ids, late:dashLate, tms:tms}); }
+      catch(e){ console.error('dashQuality', e); return null; }   /* the rest of the dashboard still shows */
+    })(),
 
     /* ---------- THE ATLAS ----------------------------------------------------
        Everything above answers ONE cycle, rolled up for the whole region, because
