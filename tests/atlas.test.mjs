@@ -5,6 +5,7 @@ import {DatabaseSync} from 'node:sqlite';
 import assert from 'assert';
 import {refresh, SCHEMA, pack} from '../functions/_lib/gas.js';
 import {configure, freshRequest, FN} from '../functions/_lib/server.js';
+import {GUIDE} from '../functions/_lib/guide.js';
 
 const H = readFileSync(new URL('../index.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const lit = (re, end) => { const i = H.search(re), a = H.indexOf('=', i) + 1; return new Function('return ' + H.slice(a, H.indexOf(end, a) + end.length - 1).replace(/;\s*$/, ''))(); };
@@ -23,13 +24,16 @@ const SECRET = 'SECRETxyz', PER = ['FY26Q1', 'FY26Q2', 'FY26Q3', 'FY26Q4', 'FY27
 const MO = {1:['10', '11', '12'], 2:['01', '02', '03'], 3:['04', '05', '06'], 4:['07', '08', '09']};
 const months = k => MO[k[5]].map(m => (2000 + +k.slice(2, 4) - (k[5] === '1' ? 1 : 0)) + '-' + m);
 const sites = Array.from({length:25}, (_, i) => ({site_id:'S' + i, facility:(i % 3 ? 'CMA' : 'HD') + ' Exemple ' + (i + 1), district:'District ' + 'ABCDEFGH'[i % 8], region:'Ouest', status:'ACTIVE'}));
+/* the past quarters are the ones loaded from the mentorship workbook: four indicators, DAMA, no age, no system questions */
+const PAST = DQ.indicators.filter(i => ['HTS_TST', 'HTS_POS', 'TX_NEW', 'TX_CURR'].includes(i.id)).map(i => ({id:i.id, g:i.g, l:i.l, src:['DAMA'], stock:i.stock}));
 const T = {CYCLES:[], VISITS:[], ANSWERS:[], ACTIONS:[], FORMS:[], FORM_ENTRIES:[]};
 const plan = sites.map(s => s.site_id);
 PER.forEach((k, n) => {
   const up = n * 4, hit = p => rnd(100) < p, last = n === 4, cid = 'C-' + k, months3 = months(k);
   T.CYCLES.push({cycle_id:cid, name:k.slice(0, 4) + ' ' + k.slice(4), fy:2000 + +k.slice(2, 4), quarter:+k[5], status:last ? 'OPEN' : 'CLOSED', raw:JSON.stringify({planned:plan})});
-  T.FORMS.push({form_id:'TM-S-' + k, title:'Mentorat ' + k, status:last ? 'OPEN' : 'ARCHIVED', layout:JSON.stringify({kind:'tm', level:'site', period:{key:k, months:months3}, sections:TM, sites:plan})},
-    {form_id:'DQA-' + k, title:'DQA ' + k, status:last ? 'OPEN' : 'ARCHIVED', layout:JSON.stringify({kind:'dqa', level:'site', period:{key:k, months:months3}, vf:DQ.vf, sections:DQ.sections, indicators:DQ.indicators})});
+  T.FORMS.push({form_id:'TM-S-' + k, title:'Mentorat ' + k, status:last ? 'OPEN' : 'ARCHIVED', layout:JSON.stringify({kind:'tm', level:'site', hist:!last || undefined, period:{key:k, months:months3}, sections:TM, sites:plan})},
+    {form_id:'DQA-' + k, title:'DQA ' + k, status:last ? 'OPEN' : 'ARCHIVED', layout:JSON.stringify(last ? {kind:'dqa', level:'site', period:{key:k, months:months3}, vf:DQ.vf, sections:DQ.sections, indicators:DQ.indicators}
+      : {kind:'dqa', level:'site', hist:true, period:{key:k, months:months3}, vf:DQ.vf, sections:[], indicators:PAST})});
   sites.forEach((s, i) => { const day = months3[1] + '-1' + (i % 9), st = hit(60) ? 'APPROVED' : 'SUBMITTED';
     if(hit(70 + up)){ const id = 'V' + k + i, qs = QS.map(q => [q, hit(6) ? '' : hit(72 + up) ? 100 : rnd(10) * 10]), xs = qs.map(q => q[1]).filter(x => x !== ''), sec = {};
       qs.forEach(([q, p]) => { if(p !== '') (sec[q.sec] = sec[q.sec] || []).push(p); });
@@ -43,16 +47,18 @@ PER.forEach((k, n) => {
       T.FORM_ENTRIES.push({entry_id:'T' + k + i, form_id:'TM-S-' + k, site_id:s.site_id, status:st, data:JSON.stringify({a}), filled_by:SECRET, updated_at:1}); }
     else if(hit(50)) T.FORM_ENTRIES.push({entry_id:'T' + k + i, form_id:'TM-S-' + k, site_id:s.site_id, status:'DRAFT', data:'{}', updated_at:1});
     if(hit(64 + up)){ const d = {v:{}, a:{}, plan:[{p:'HTS_TST : ' + SECRET, a:SECRET, d:months3[2] + '-28', st:hit(70 - up) ? 'RESOLVED' : 'OPEN'}]};
-      DQ.indicators.forEach(ind => { const v = d.v[ind.id] = {}; [0, 1, 2].forEach(m => { const reg = 20 + rnd(80), c = {REG:String(reg)};
+      (last ? DQ.indicators : PAST).forEach(ind => { const v = d.v[ind.id] = {}; [0, 1, 2].forEach(m => { const reg = 20 + rnd(80), c = {REG:String(reg)};
         (ind.src || []).forEach(x => { if(!hit(4)) c[x] = String(hit((ind.id === 'HTS_TST' ? 40 : 74) + up) ? reg : Math.max(1, reg - 5 - rnd(12))); }); v[m + '|all'] = c; }); });
-      DQ.sections.forEach(x => x.items.forEach(it => ['PTME', 'HTC', 'UPEC'].forEach(z => { d.a[it.id + '|' + z] = it.t === 'staff' ? {ex:'3', tr:hit(70) ? '3' : '1'} : {n:hit(70 + up) ? '3' : String(1 + rnd(2)), c:SECRET}; })));
+      if(last) GUIDE.mods.forEach(m => m.items.forEach(c => { d.a['C' + c.id] = {n:hit(60) ? '3' : String(1 + rnd(2)), p:SECRET}; }));
+      if(last) DQ.sections.forEach(x => x.items.forEach(it => ['PTME', 'HTC', 'UPEC'].forEach(z => { d.a[it.id + '|' + z] = it.t === 'staff' ? {ex:'3', tr:hit(70) ? '3' : '1'} : {n:hit(70 + up) ? '3' : String(1 + rnd(2)), c:SECRET}; })));
       T.FORM_ENTRIES.push({entry_id:'D' + k + i, form_id:'DQA-' + k, site_id:s.site_id, status:st, data:JSON.stringify(d), updated_at:1}); }
   });
 });
-/* one facility with known figures: FY26Q4 supervision, FY27Q1 DQA; its active file was mistyped */
-const kv = T.VISITS.find(v => v.cycle_id === 'C-FY26Q4' && /APPROVED|SUBMITTED/.test(v.status) && T.FORM_ENTRIES.some(e => e.form_id === 'DQA-FY27Q1' && e.site_id === v.site_id)), ke = T.FORM_ENTRIES.find(e => e.form_id === 'DQA-FY27Q1' && e.site_id === kv.site_id);
-const setQ = (c, xs) => { T.ANSWERS = T.ANSWERS.filter(a => !(a.visit_id === kv.visit_id && a.question_code.startsWith(c))); xs.forEach(([m, num, den, na]) => T.ANSWERS.push({visit_id:kv.visit_id, question_code:c + m, numerator:num, denominator:den, na:na || '', score_pct:1})); };
-setQ('Q35', [['M202607', 7001, 7001], ['M202608', '3500', '7003'], ['M202609', 'NA', 'NA', 'OUI']]); setQ('Q38', [['M202608', 5, 5], ['M202607', 9, 9]]); setQ('Q19', [['', 3, 4]]);
+/* one facility with known figures: the FY26Q4 mentorship, then the FY27Q1 DQA; its active file was mistyped */
+const ent = (f, s) => T.FORM_ENTRIES.find(e => e.form_id === f && (!s || e.site_id === s) && /APPROVED|SUBMITTED/.test(e.status));
+const kv = T.FORM_ENTRIES.find(e => e.form_id === 'DQA-FY26Q4' && ent('DQA-FY27Q1', e.site_id) && ent('TM-S-FY26Q4', e.site_id)), ke = ent('DQA-FY27Q1', kv.site_id), kt = ent('TM-S-FY26Q4', kv.site_id);
+{ const d = JSON.parse(kv.data); d.v.HTS_TST = {'0|all':{REG:'7001', DAMA:'7001'}, '1|all':{REG:'7003', DAMA:'3500'}}; d.v.TX_CURR = {'0|all':{REG:'9', DAMA:'9'}, '1|all':{REG:'5', DAMA:'5'}}; kv.data = JSON.stringify(d);
+  const t = JSON.parse(kt.data); t.a['2.26'] = {n:'3', d:'4'}; kt.data = JSON.stringify(t); }
 { const d = JSON.parse(ke.data), c = r => ({REG:String(r), DAMA:String(r)}); d.v.HTS_TST = {'0|u15':c(2), '0|o15':c(10501), '1|u15':c(0), '1|o15':c(10503)}; d.v.TX_CURR = {'1|u15':c(4), '1|o15':c(1000)}; d.v.TB_STAT_N = {'0|o15':c(6)}; d.v.TB_STAT_D = {'0|o15':c(8)}; ke.data = JSON.stringify(d); }
 /* one supervision re-done, one question asked per month, a cancelled test quarter, a closed and an open one-time instrument */
 const cmDay = n => new Date(Math.floor((Date.now() + 36e5) / 864e5 + n) * 864e5 - 36e5);   /* midnight in Cameroon, n days from today */
@@ -90,13 +96,21 @@ const today = A.recs.find(r => r.f === 'DAY0'), yest = A.recs.find(r => r.f === 
 assert.equal(today.due, new Date(Date.now() + 36e5).toISOString().slice(0, 10), 'a deadline keeps its Cameroon day');
 assert(!today.late && yest.late, 'late from the day after the deadline, not on it');
 
-/* the previous supervision against the DQA */
-const PV = out.quality.prev, kq = r => r.s === kv.site_id, chg = i => PV.chg.find(r => kq(r) && r.p === 'FY26Q4' && r.q === 'FY27Q1' && r.i === i).v;
-assert.deepEqual(PV.chk.find(r => kq(r) && r.q === 'FY26Q4' && r.i === 'HTS_TST'), {q:'FY26Q4', s:kv.site_id, ap:kv.status === 'APPROVED', i:'HTS_TST', m:['2026-07', '2026-08'], v:[100, 200.09]});
-assert.equal(chg('HTS_TST'), 50); assert.equal(chg('TX_CURR'), 19980, 'the active file is the latest month, all ages');
-assert(PV.chg.find(r => kq(r) && r.p === 'FY26Q4' && r.i === 'TX_CURR').odd && !PV.chg.find(r => kq(r) && r.p === 'FY26Q4' && r.i === 'HTS_TST').odd, 'only the implausible figure is set aside');
-['sup', 'dqa'].forEach(t => assert.equal(PV.rate.find(r => kq(r) && r.t === t && r.i === 'TB' && r.q === (t === 'sup' ? 'FY26Q4' : 'FY27Q1')).v, 75));
+/* the previous technical mentorship against the DQA */
+const PV = out.quality.prev, kq = r => r.s === kv.site_id, chg = i => PV.chg.find(r => kq(r) && r.p === 'FY26Q4' && r.q === 'FY27Q1' && r.i === i);
+assert.deepEqual(out.quality.dqa.find(r => kq(r) && r.q === 'FY26Q4').v.HTS_TST, {m:months('FY26Q4'), DAMA:[100, 200.09, null]});
+assert.equal(chg('HTS_TST').v, 50); assert.equal(chg('TX_CURR').v, 19980, 'the active file is the latest month, all ages');
+assert(chg('TX_CURR').odd && !chg('HTS_TST').odd, 'only the implausible figure is set aside');
+['FY26Q4', 'FY27Q1'].forEach(q => assert.equal(PV.rate.find(r => kq(r) && r.i === 'TB' && r.q === q).v, 75));
+/* the loaded quarters are history: figures and coverage, no recommendation, no competency */
+assert(!out.quality.rec.some(r => r.q < 'FY27') && out.quality.rec.length, 'a past quarter has no open recommendation');
+assert(out.quality.dqa.every(r => !!r.cmp === (r.q === 'FY27Q1')) && out.quality.quarters.every(q => !!q.hist === (q.key < 'FY27')));
 ['7001', '7003', '7002', '3500', '10501', '10503', '10502', '10504'].forEach(n => assert(!new RegExp('[^0-9.]' + n + '[^0-9]').test(txt), 'a register figure in the public payload: ' + n));
+
+/* a phone that asks gets the past DQA figures once; an older phone is sent nothing new */
+const pull = h => JSON.parse(FN.doGet({parameter:{action:'data', token:'t', since:String(Date.now()), ...(h === undefined ? {} : {hist:h})}}).getContent()), first = pull('0');
+assert(first.hist.some(h => h.s === kv.site_id && h.q === 'FY26Q4' && h.v.HTS_TST['0|all'].REG === '7001') && first.hist.every(h => h.q < 'FY27'));
+assert.equal(pull(first.histKey).hist, undefined); assert.equal(pull().hist, undefined);
 
 /* every pair of questions the comparison page uses exists on both sides */
 const D = readFileSync(new URL('../dashboard.html', import.meta.url), 'utf8'), P = /const PAIRS = \{[\s\S]*?\n\};/.exec(D);

@@ -1,7 +1,7 @@
 {
-  "name": "Supervision Intégrée — Région de l'Ouest",
+  "name": "ATHECS — Mentorat, DQA et supervision, Région de l'Ouest",
   "short_name": "ATHECS",
-  "description": "Outil de mentorat UPEC — Projet ATHECS · NACC / ICAP Global Health",
+  "description": "Mentorat technique, DQA et mentorat Cordos / Majors — Projet ATHECS · NACC / ICAP Global Health",
   "id": "./",
   "start_url": "./index.html",
   "scope": "./",

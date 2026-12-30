@@ -5,7 +5,7 @@ import {SpreadsheetApp, LockService, Session, Logger, ContentService, Utilities,
 import {dashQuality} from './quality.js';
 var API_BASE = 'https://athecs.pages.dev/api';
 /**
- * INTEGRATED SUPERVISION WEST REGION — Projet ATHECS
+ * ATHECS — MENTORSHIP, DQA AND SUPERVISION, WEST REGION
  * Google Apps Script API  ·  NACC powered by ICAP Global Health © 2025-2026
  *
  * This script is the ONLY door to the data. The spreadsheet itself must never be
@@ -1291,6 +1291,22 @@ function doGet(e){
               data:data};
     });
 
+    /* The previous technical mentorship's DQA figures (archived, imported), for the comparison
+       with the DQA. Sent to a phone that asks, and only when what it holds is not the same. */
+    if(p.hist !== undefined){
+      var hq = {};
+      rowsOf('FORMS').forEach(function(r){
+        var l = null; try{ l = JSON.parse(String(r.layout || '') + String(r.layout2 || '') + String(r.layout3 || '') + String(r.layout4 || '')); }catch(e){}
+        if(l && l.hist && l.kind === 'dqa') hq[String(r.form_id)] = String((l.period || {}).key || '');
+      });
+      var hs = rowsOf('FORM_ENTRIES').filter(function(r){ return hq[String(r.form_id)] && siteIn(sc, r.site_id); }).map(function(r){
+        var d = {}; try{ d = JSON.parse(String(r.data || '{}')) || {}; }catch(e){}
+        return {s:String(r.site_id), q:hq[String(r.form_id)], v:d.v || {}};
+      });
+      var hk = mid + '-' + hs.length + '-' + JSON.stringify(hs).length;
+      if(hk !== String(p.hist)){ out.hist = hs; out.histKey = hk; }
+    }
+
     /* Routine requests: the ones addressed to the caller, the ones they sent, and all
        of them for a console account; answers likewise. */
     var rq = reqVisible(mid);
@@ -1486,7 +1502,7 @@ function doGet(e){
         date:fmtDate(r.visit_date), submitted:tms(r.submitted_at) }; })
     });
   }
-  return json({ok:true, app:'ATHECS — Integrated Supervision West Region'});
+  return json({ok:true, app:'ATHECS — Mentorship, DQA and supervision, West Region'});
 }
 /** Attached to every read: a phone compares these with what it has already applied. */
 /** ONE PERSON, ONE ACCOUNT.
@@ -3324,8 +3340,7 @@ function dashPayload(wantCycle){
     return m;
   }, {});
 
-  var PREV = [];
-  var ATLAS = dashAtlas(label, sites, cycles, byTime, weight, PREV);
+  var ATLAS = dashAtlas(label, sites, cycles, byTime, weight);
   var siteIdx2 = {}; sites.forEach(function(x){ siteIdx2[x.id] = x; });
   var ACELL = {};                                  // cycle|site → cell
   ATLAS.cells.forEach(function(c){ ACELL[c.c + '|' + c.s] = c; });
@@ -3497,7 +3512,7 @@ function dashPayload(wantCycle){
     /* DQA, mentorship and their follow-up: figures and codes only, see quality.js */
     quality: (function(){
       var ids = new Set(sites.map(function(s){ return s.id; }));
-      try{ return dashQuality({forms:rowsOf('FORMS'), entries:rowsOf('FORM_ENTRIES'), recs:rowsOf('REC_STATUS'), sites:ids, late:dashLate, tms:tms, prev:PREV}); }
+      try{ return dashQuality({forms:rowsOf('FORMS'), entries:rowsOf('FORM_ENTRIES'), recs:rowsOf('REC_STATUS'), sites:ids, late:dashLate, tms:tms}); }
       catch(e){ console.error('dashQuality', e); return null; }   /* the rest of the dashboard still shows */
     })(),
 
@@ -3608,9 +3623,7 @@ function visitFill(row){
           answered:Number(f.answered) || 0, total:Number(f.total) || 0};
 }
 
-/* prev: filled here with the register figures of the supervision's DQA questions, for
-   dashQuality alone. They are counts: they never go into what this function returns. */
-function dashAtlas(label, sites, cycles, byTime, weight, prev){
+function dashAtlas(label, sites, cycles, byTime, weight){
   var siteIdx = {};
   sites.forEach(function(s){ siteIdx[s.id] = s; });
 
@@ -3692,15 +3705,10 @@ function dashAtlas(label, sites, cycles, byTime, weight, prev){
   /* ---- one percentage per question, the one the app stored with the answer ----
      Never its numerator or denominator. A question asked once per month is the mean
      of its months. (v6.7.0) */
-  var perQ = {}, dq = {};
+  var perQ = {};
   rowsOf('ANSWERS').forEach(function(a){
     var vid0 = String(a.visit_id || '');
     var vq = voice[vid0];
-    var pm = /^(Q35|Q36|Q37|Q38|Q19)(?:M(\d{4})(\d{2}))?$/.exec(String(a.question_code || ''));
-    if(vq && pm && String(a.na || '') !== 'OUI'){
-      var kd = vq.key + '|' + vq.slot, od = dq[kd] || (dq[kd] = {});
-      (od[pm[1]] || (od[pm[1]] = [])).push({m:pm[2] ? pm[2] + '-' + pm[3] : '', num:a.numerator, den:a.denominator});
-    }
     if(vq && a.score_pct !== '' && a.score_pct != null && isFinite(Number(a.score_pct))){
       var kq = vq.key + '|' + vq.slot, code = String(a.question_code || '').replace(/M\d{6}$/, '');
       var pq = perQ[kq] || (perQ[kq] = {});
@@ -3730,11 +3738,6 @@ function dashAtlas(label, sites, cycles, byTime, weight, prev){
     }
   });
 
-  Object.keys(best).forEach(function(key){
-    var p = key.split('|'), t = byTime[p[0]], slot = best[key].a ? 'a' : 's', pl = plans[p[0]];
-    if(dq[key + '|' + slot] && t && t.fy && t.q && siteIdx[p[1]] && (!pl || pl.indexOf(p[1]) >= 0))
-      prev.push({q:'FY' + ('0' + t.fy % 100).slice(-2) + 'Q' + t.q, s:p[1], ap:slot === 'a', a:dq[key + '|' + slot]});
-  });
   var qOut = function(key, slot){
     var m = perQ[key + '|' + slot]; if(!m) return null;
     var o = {}; Object.keys(m).forEach(function(c){

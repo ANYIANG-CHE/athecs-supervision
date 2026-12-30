@@ -10,6 +10,8 @@
    The scores are the app's own (index.html: dqaMonth, dqaVf, dqaAns, tmPct).
    tests/quality.test.mjs runs both on the same pages: change one, change both.
    ===================================================================== */
+import {GUIDE, FROM} from './guide.js';
+
 const SETTLED = {SUBMITTED:1, APPROVED:1, SIGNED:1};
 const N = v => v === '' || v == null || isNaN(Number(v)) ? null : Number(v);
 const r2 = x => Math.round(x * 100) / 100;
@@ -99,39 +101,66 @@ export function codeOf(text, L){
   return it ? {k:'sys', f:String(it.id)} : {k:'', f:''};
 }
 
-/* ---------- the previous supervision against the DQA ----------
-   The Cordos / Majors supervision asked four DQA questions, month by month: DAMA (numerator)
-   against the register (denominator), all ages together. The DQA checks the same four indicators
-   among others, so only that common part is compared. Published: match factors, the change of the
-   register figure in whole percent, and two rates. The figures themselves stay here. */
-export const SAME = {Q35:'HTS_TST', Q36:'HTS_POS', Q37:'TX_NEW', Q38:'TX_CURR'};
+/* ---------- the competencies of one DQA page ----------
+   The app's own levels (dqaLvl): 3 mastered, 2 partial, 1 not mastered. Some are typed, the others
+   come from the sections already filled in. prior: the action plan of the DQA before this one. */
+const ofPct = p => p == null ? null : p >= 95 ? 3 : p >= 75 ? 2 : 1;
+const ofAvg = x => x == null ? null : x >= 2.5 ? 3 : x >= 1.5 ? 2 : 1;
+export function levels(L, d, page, prior){
+  const s1 = d.s1 || {}, b = s1.b || {}, found = N((s1.a || {}).f), out = {};
+  const conc = k => { const x = b[k] || {}, m = Math.min(N(x.e) == null ? Infinity : N(x.e), N(x.g) == null ? Infinity : N(x.g)); return x.na || N(x.k) == null || !isFinite(m) || !m ? null : N(x.k) / m * 100; };
+  const part = k => found ? mean(Object.values(b).filter(x => x && !x.na && N(x[k]) != null).map(x => Math.min(100, N(x[k]) / found * 100))) : null;
+  const vf = L.vf || {ok:[95, 105], warn:[90, 110]}, fs = Object.values(page.v).flatMap(x => Object.keys(x).filter(k => k !== 'm').flatMap(k => x[k])).filter(x => x != null && x !== 'x');
+  const within = (x, r) => x !== 'inf' && x >= r[0] && x <= r[1];
+  const items = (L.sections || []).flatMap(s => s.items || []);
+  GUIDE.mods.forEach(m => m.items.forEach(({id}) => {
+    const src = (FROM[id] || [''])[0]; let v = null;
+    if(!src) v = N(((d.a || {})['C' + id] || {}).n);
+    else if(src === 's1f') v = ofPct(part('e'));
+    else if(src === 's1r') v = ofPct(part('g'));
+    else if(src === 's1cv') v = ofPct(mean(['CVC', 'CVR', 'CV'].map(conc).filter(x => x != null)));
+    else if(src.startsWith('s1:')) v = ofPct(conc(src.slice(3)));
+    else if(src === 'vf') v = !fs.length ? null : fs.every(x => within(x, vf.ok)) ? 3 : fs.every(x => within(x, vf.warn)) ? 2 : 1;
+    else if(src === 'compl'){ const c = d.s2c || {}; v = skip(d, 's2c') || N(c.mohA) == null || !N(c.mohE) ? null : ofPct(N(c.mohA) / N(c.mohE) * 100); }
+    else if(src === 'prev'){ const pl = (prior || []).filter(p => p && String(p.p || p.a || '').trim()), mk = pl.map((_, i) => (d.prev || {})[i]).filter(Boolean);
+      v = !pl.length || mk.length < pl.length ? null : mk.every(x => x === 'Y') ? 3 : mk.some(x => x !== 'N') ? 2 : 1; }
+    else if(src.startsWith('a:')){ const it = items.find(x => x.id === src.slice(2)); v = it ? ofAvg(mean(SVC.map(s => answer(d, it, s)).filter(x => x != null))) : null; }
+    if(v === 1 || v === 2 || v === 3) out[id] = v;
+  }));
+  return out;
+}
+
+/* ---------- one DQA against the one before it ----------
+   Until FY26 the technical mentorship checklist held the DQA: four indicators, month by month,
+   DAMA against the register, all ages together. Those quarters are kept as archived forms marked
+   hist (loaded from the mentorship workbook). They have no recommendations and no competencies.
+   Published: match factors, the change of the register figure in whole percent, and rates.
+   The figures themselves stay here. */
+const SAME = ['HTS_TST', 'HTS_POS', 'TX_NEW', 'TX_CURR'];
 const sum = xs => xs.length ? xs.reduce((a, b) => a + b, 0) : null;
 const rate = (n, d) => n == null || !d ? null : Math.min(100, r2(n / d * 100));
 /* A figure typed in the wrong box: an active file does not move by more than half in a quarter,
    and nobody starts more than a quarter of a real active file in one month. */
 const NEWMAX = r => r.TX_CURR >= 50 && r.TX_NEW > r.TX_CURR / 4;
 const oddFig = (i, was, now) => i === 'TX_CURR' ? now[i] > was[i] * 1.5 || now[i] < was[i] * .5 : i === 'TX_NEW' && (NEWMAX(was) || NEWMAX(now));
-function oldPage(p){
-  const o = {chk:[], reg:{}, rate:{}};
-  Object.keys(SAME).forEach(c => { const ms = (p.a[c] || []).map(x => ({m:x.m, reg:N(x.den), rep:N(x.num)})).filter(x => x.reg != null).sort((a, b) => a.m < b.m ? -1 : 1);
-    if(!ms.length) return;
-    o.chk.push({i:SAME[c], m:ms.map(x => x.m), v:ms.map(x => factor(x.reg, x.rep))});
-    o.reg[SAME[c]] = c === 'Q38' ? ms[ms.length - 1].reg : mean(ms.map(x => x.reg)); });
-  o.rate.POS = rate(o.reg.HTS_POS, o.reg.HTS_TST);
-  const tb = (p.a.Q19 || [])[0]; if(tb) o.rate.TB = rate(N(tb.num), N(tb.den));
-  return o;
-}
 function regPage(L, d){
   const nM = ((L.period || {}).months || []).length || 3, o = {reg:{}, rate:{}};
   const of = id => { const ind = (L.indicators || []).find(i => i.id === id && !i.retired && !i.off); if(!ind || naOf(d, ind)) return [];
     return rowsOfInd(d, ind, nM).map(m => month(d, ind, m, 'REG')).filter(x => x != null); };
-  Object.values(SAME).forEach(id => { const v = mean(of(id)); if(v != null) o.reg[id] = v; });
+  SAME.forEach(id => { const v = mean(of(id)); if(v != null) o.reg[id] = v; });
   o.rate.POS = rate(o.reg.HTS_POS, o.reg.HTS_TST);
+  if(L.hist) return o;   /* its clinical questions hold the other three */
+  o.rate.LINK = rate(o.reg.TX_NEW, o.reg.HTS_POS);
   o.rate.TB = rate(sum(of('TB_STAT_N')), sum(of('TB_STAT_D')));
+  const tested = of('PMTCT_STAT_N');
+  o.rate.PREG = rate(tested.length ? sum(tested.concat(of('PMTCT_STAT_POS_KNOWN'))) : null, sum(of('PMTCT_STAT_D')));
   return o;
 }
 
-/* q: {forms, entries, recs, prev: the supervisions' DQA answers, sites: Set of published ids, late: date → bool, tms: any → ms} */
+/* the mentorship questions that ask what the DQA now checks in the registers */
+const CLOSE = {TB:'2.26', PREG:'1.13', LINK:'2.1'};
+
+/* q: {forms, entries, recs, sites: Set of published ids, late: date → bool, tms: any → ms} */
 export function dashQuality(q){
   const forms = [], peer = {};
   /* an archived quarter stays: it is the past of every trend. One archived with nothing submitted was a test. */
@@ -144,17 +173,18 @@ export function dashQuality(q){
     const f = {id:String(r.form_id), t:L.kind, q:String(L.period.key), L};
     forms.push(f); if(f.t === 'tm') peer[f.q] = f;
   });
-  const out = {quarters:[], text:{}, dqa:[], tm:[], state:[], rec:[], prev:{chk:[], chg:[], rate:[]}};
-  const old = (q.prev || []).map(p => ({q:p.q, s:p.s, ap:p.ap, o:oldPage(p)})), rates = (t, r, o) => Object.keys(o.rate).forEach(i => { if(o.rate[i] != null) out.prev.rate.push({t, q:r.q, s:r.s, ap:r.ap, i, v:o.rate[i]}); });
-  old.forEach(p => { p.o.chk.forEach(c => out.prev.chk.push({q:p.q, s:p.s, ap:p.ap, i:c.i, m:c.m, v:c.v})); rates('sup', p, p.o); });
+  const out = {quarters:[], text:{}, dqa:[], tm:[], state:[], rec:[], prev:{chg:[], rate:[]}, guide:GUIDE};
+  const rates = (r, o) => Object.keys(o).forEach(i => { if(o[i] != null) out.prev.rate.push({q:r.q, s:r.s, ap:r.ap, i, v:o[i]}); });
   if(!forms.length) return out;
   const recSt = {}; q.recs.forEach(r => { recSt[String(r.rec_id)] = {st:String(r.status || '').toUpperCase(), at:q.tms(r.at)}; });
   const qs = {};
+  forms.sort((a, b) => a.q < b.q ? -1 : a.q > b.q ? 1 : 0);   /* the newest wording of a question wins */
   forms.forEach(f => {
     const o = qs[f.q] || (qs[f.q] = {key:f.q, months:(f.L.period.months || []).slice()});
     /* the DQA follows the mentorship's list of facilities unless it has its own, as in the app */
     const src = f.t === 'dqa' && !f.L.ownSites && peer[f.q] ? peer[f.q].L : f.L;
     o[f.t] = {plan:Array.isArray(src.sites) ? src.sites.map(String) : null};
+    if(f.L.hist) o.hist = true;
     if(f.t === 'dqa' && f.L.vf) o.vf = {ok:f.L.vf.ok, warn:f.L.vf.warn};
     (f.L.sections || []).forEach(sec => { out.text[f.t + ':' + sec.k] = String(sec.fr || sec.k);
       (sec.items || []).forEach(it => { out.text[f.t + ':' + it.id] = String(it.q || ''); }); });
@@ -162,7 +192,7 @@ export function dashQuality(q){
   out.quarters = Object.keys(qs).sort().map(k => qs[k]);
 
   const byId = {}; forms.forEach(f => { byId[f.id] = f; });
-  const best = {};
+  const best = {}, line = {};
   q.entries.forEach(r => { const f = byId[String(r.form_id || '')], sid = String(r.site_id || '');
     if(!f || !q.sites.has(sid)) return;
     const k = f.id + '|' + sid; if(!best[k] || q.tms(r.updated_at) >= q.tms(best[k].updated_at)) best[k] = r; });
@@ -173,9 +203,9 @@ export function dashQuality(q){
     const d = parse(r.data); if(!d || typeof d !== 'object') return;
     const ap = st !== 'SUBMITTED', page = f.t === 'dqa' ? dqaPage(f.L, d) : tmPage(f.L, d);
     out[f.t].push(Object.assign({q:f.q, s, ap}, page));
-    if(f.t === 'dqa'){ const now = regPage(f.L, d); rates('dqa', {q:f.q, s, ap}, now);
-      old.filter(p => p.s === s && p.q < f.q).forEach(p => Object.keys(now.reg).forEach(i => { if(p.o.reg[i] > 0)
-        out.prev.chg.push({p:p.q, q:f.q, s, ap:ap && p.ap, i, v:Math.round((now.reg[i] / p.o.reg[i] - 1) * 100), odd:oddFig(i, p.o.reg, now.reg)}); })); }
+    if(f.t === 'dqa'){ const now = regPage(f.L, d); rates({q:f.q, s, ap}, now.rate);
+      (line[s] || (line[s] = [])).push({q:f.q, ap, reg:now.reg, f, d, row:out.dqa[out.dqa.length - 1]}); }
+    if(f.L.hist){ if(f.t === 'tm') rates({q:f.q, s, ap}, Object.fromEntries(Object.keys(CLOSE).map(i => [i, page.it[CLOSE[i]]]))); return; }
     const push = (k, item, own, due, c) => { const x = recSt[String(r.entry_id) + '|' + k + '|' + item];
       let w = (x && x.st) || String(own || 'OPEN').toUpperCase(); if(w !== 'RESOLVED' && w !== 'ONGOING') w = 'OPEN';
       const day = /^\d{4}-\d{2}-\d{2}$/.test(String(due || '')) ? String(due) : '';
@@ -185,6 +215,12 @@ export function dashQuality(q){
     (Array.isArray(d.plan) ? d.plan : []).forEach((p, i) => { if(!p || !String(p.p || p.a || '').trim()) return;
       push('plan', i, p.st, p.d, f.t === 'dqa' ? codeOf(p.p, f.L) : {k:'', f:''}); });
   });
+  /* each DQA against the same facility's one before it */
+  Object.keys(line).forEach(s => { let was = null; line[s].sort((a, b) => a.q < b.q ? -1 : 1).forEach(p => {
+    if(!p.f.L.hist) p.row.cmp = levels(p.f.L, p.d, p.row, was && was.d.plan);
+    if(was) Object.keys(p.reg).forEach(i => { if(was.reg[i] > 0)
+      out.prev.chg.push({p:was.q, q:p.q, s, ap:p.ap && was.ap, i, v:Math.round((p.reg[i] / was.reg[i] - 1) * 100), odd:oddFig(i, was.reg, p.reg)}); });
+    was = p; }); });
   /* "not reported" means something only where that quarter's report exists somewhere:
      DHIS2 does not collect index testing, and that is nobody's missing month */
   const seen = {};

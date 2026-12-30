@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0B3C71">
-<title>INTEGRATED SUPERVISION WEST REGION — ATHECS</title>
+<title>ATHECS — Mentorat, DQA et supervision · Région de l'Ouest</title>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -16,7 +16,7 @@
 <style>
 /* =====================================================================
    ATHECS DESIGN SYSTEM
-   Supervision Intégrée — Région de l'Ouest
+   Mentorat technique, DQA et supervision Cordos / Majors — Région de l'Ouest
    NACC powered by ICAP Global Health © 2025-2026
    ===================================================================== */
 
@@ -156,7 +156,7 @@ h1{font-size:1.5rem} h2{font-size:1.17rem} h3{font-size:.98rem} h4{font-size:.86
 a.brand:hover{background:rgba(255,255,255,.10)}
 a.brand:focus-visible{outline:2px solid rgba(255,255,255,.65);outline-offset:1px}
 .brand b{font-size:.83rem;font-weight:680;letter-spacing:.005em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#fff}
-.brand span{font-size:.62rem;opacity:.72;letter-spacing:.13em;font-weight:600}
+.brand span{font-size:.62rem;opacity:.72;letter-spacing:.13em;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 .tb-btn{
   background:rgba(255,255,255,.13); border:1px solid rgba(255,255,255,.10);
@@ -1153,7 +1153,7 @@ tbody tr:hover{background:var(--brand-tint)}
 <div id="modal-root"></div>
 <script>
 /* =====================================================================
-   INTEGRATED SUPERVISION WEST REGION  —  Projet ATHECS
+   MENTORSHIP, DQA AND SUPERVISION, WEST REGION  —  Projet ATHECS
    NACC powered by ICAP Global Health  © 2025-2026
    ===================================================================== */
 const SHEET_ID = '1tmejPIhf6L2mkL7CkZZ_0Sllcz8-So96Qh4v-SewqAo';
@@ -1573,7 +1573,7 @@ const SEED_QUESTIONS = [{"n": 1, "code": "Q01", "sec": "Coordination et document
 /* ===================== i18n ===================== */
 const I18N = {
  fr:{
-  app:'SUPERVISION INTÉGRÉE',region:'RÉGION DE L\'OUEST',
+  app:'MENTORAT, DQA ET SUPERVISION',region:'RÉGION DE L\'OUEST',
   home:'Accueil',visits:'Mes supervisions',dash:'Tableau de bord',chat:'Messages',admin:'Console Super Utilisateur',
   login:'Connexion',logout:'Déconnexion',name:'Nom et prénom',role:'Rôle',pin:'Code PIN',
   newVisit:'Nouvelle supervision',district:'District de santé',area:'Aire de santé',facility:'Formation sanitaire',
@@ -1596,7 +1596,7 @@ const I18N = {
   resolved:'Résolu',ongoing:'En cours',unresolved:'Non résolu'
  },
  en:{
-  app:'INTEGRATED SUPERVISION',region:'WEST REGION',
+  app:'MENTORSHIP, DQA AND SUPERVISION',region:'WEST REGION',
   home:'Home',visits:'My supervisions',dash:'Dashboard',chat:'Messages',admin:'Super User Console',
   login:'Sign in',logout:'Sign out',name:'Full name',role:'Role',pin:'PIN code',
   newVisit:'New supervision',district:'Health district',area:'Health area',facility:'Health facility',
@@ -2759,8 +2759,8 @@ function dashHomeCard(){
       <div class="pico dash">📊</div>
       <div class="ptxt"><b>${L?'Tableau de bord national ↗':'National dashboard ↗'}</b>
         <span>${ONLINE
-          ? (L?'Les résultats consolidés de la région — supervision et maladie avancée. Page publique, s\'ouvre à part.'
-              :'The region\'s consolidated results — supervision and advanced HIV disease. Public page, opens separately.')
+          ? (L?'Les résultats de la région — mentorat technique, DQA et mentorat Cordos / Majors. Page publique, s\'ouvre à part.'
+              :'The region\'s results — technical mentorship, DQA and Cordos / Majors mentorship. Public page, opens separately.')
           : (L?'Hors ligne. Cette page se lit sur le serveur ; reconnectez-vous pour l\'ouvrir.'
               :'Offline. This page is read from the server; reconnect to open it.')}</span></div>
       <span class="parr">›</span>
@@ -2808,7 +2808,7 @@ function shell(inner, navKey){
    </div>` : `
    <div class="nav">
      <a href="#/home" onclick="goHome();return false" class="${navKey==='home'?'on':''}">${T('home')}</a>
-     <a href="#/sup" class="${navKey==='sup'?'on':''}">Supervision</a>
+     <a href="#/sup" class="${navKey==='sup'?'on':''}">${LANG==='fr'?'Activités':'Activities'}</a>
      ${isSuper()?`<a href="#/maint" class="${navKey==='maint'?'on':''}">Maintenance</a>`:''}
      ${navReq(navKey)}
      <a href="#/chat" class="${navKey==='chat'?'on':''}">${T('chat')}${unread()?' <span class="badge">'+unread()+'</span>':''}</a>
@@ -2821,7 +2821,7 @@ function shell(inner, navKey){
         ?(LANG==='fr'?'En ligne — les données partent vers le serveur':'Online — data is being sent to the server')
         :(LANG==='fr'?'Hors ligne — tout est enregistré sur l\'appareil':'Offline — everything is saved on this device')}"></div>
       <a class="brand" href="#/home" title="${LANG==='fr'
-        ?'Retour à l\'accueil':'Back to the home screen'}"><b>${T('app')} · ${T('region')}</b><span>ATHECS</span></a>
+        ?'Retour à l\'accueil':'Back to the home screen'}"><b>ATHECS · ${LANG==='fr'?'Région de l\'Ouest':'West Region'}</b><span>${LANG==='fr'?'Mentorat · DQA · Supervision':'Mentorship · DQA · Supervision'}</span></a>
       ${spaceSwitch()}
       ${pend?`<span class="chip a" title="${LANG==='fr'?pend+' élément(s) en attente d\'envoi au serveur':pend+' item(s) waiting to be sent to the server'}">${pend} ⇅</span>`:''}
       ${u?`<button class="tb-btn" id="tb-ref" ${ONLINE?'':'disabled'} onclick="refreshNow()" title="${LANG==='fr'
@@ -3316,8 +3316,8 @@ function viewWelcome(){
         <span>${resume
           ? (L?'Ferme la session en cours sur cet appareil. Rien de ce qui est enregistré n\'est perdu.'
               :'Closes the session on this device. Nothing already saved is lost.')
-          : (L?'Pour conduire une supervision, suivre votre formation sanitaire, ou administrer la région. Fonctionne hors réseau.'
-              :'To run a supervision, follow your facility, or administer the region. Works with no network.')}</span></div>
+          : (L?'Mentorat technique, DQA, mentorat Cordos / Majors, suivi de votre formation sanitaire, administration. Fonctionne hors réseau.'
+              :'Technical mentorship, DQA, Cordos / Majors mentorship, your facility\'s follow-up, administration. Works with no network.')}</span></div>
       <span class="parr">›</span>
     </button>
 
@@ -3458,11 +3458,19 @@ function viewLoginChooser(){
     <p class="small muted" style="text-align:center;margin-bottom:14px">
       ${L?'Choisissez votre espace':'Choose your area'}</p>
 
+    <button class="pathcard" onclick="setPath('ment')">
+      <div class="pico sup">🩺</div>
+      <div class="ptxt"><b>${L?'Mentor / évaluateur':'Mentor / evaluator'}</b>
+        <span>${L?'Mentorat technique et DQA seulement, sur les formations sanitaires attribuées'
+                 :'Technical mentorship and DQA only, on the facilities assigned'}</span></div>
+      <span class="parr">›</span>
+    </button>
+
     <button class="pathcard" onclick="setPath('sup')">
       <div class="pico sup">👥</div>
-      <div class="ptxt"><b>${L?'Superviseur':'Supervisor'}</b>
-        <span>${L?'Conduire une supervision sur le terrain'
-                 :'Run a supervision visit in the field'}</span></div>
+      <div class="ptxt"><b>${L?'Superviseur Cordos / Majors':'Cordos / Majors supervisor'}</b>
+        <span>${L?'Mentorat Cordos / Majors : conduire une supervision intégrée'
+                 :'Cordos / Majors mentorship: run an integrated supervision'}</span></div>
       <span class="parr">›</span>
     </button>
 
@@ -3479,14 +3487,6 @@ function viewLoginChooser(){
       <div class="ptxt"><b>${L?'Équipe du district':'District staff'}</b>
         <span>${L?'Chef de district et équipe cadre du district : évaluations du district'
                  :'Head of district and district team: district assessments'}</span></div>
-      <span class="parr">›</span>
-    </button>
-
-    <button class="pathcard" onclick="setPath('ment')">
-      <div class="pico sup">🩺</div>
-      <div class="ptxt"><b>${L?'Mentor / évaluateur':'Mentor / evaluator'}</b>
-        <span>${L?'Mentorat technique et DQA seulement, sur les formations sanitaires attribuées'
-                 :'Technical mentorship and DQA only, on the facilities assigned'}</span></div>
       <span class="parr">›</span>
     </button>
 
@@ -4464,9 +4464,9 @@ function tourSteps(){
   const L=LANG==='fr';
   return [
    { t:L?'Bienvenue':'Welcome',
-     sub:L?'Supervision intégrée — Région de l\'Ouest · Projet ATHECS':'Integrated Supervision — West Region · Project ATHECS',
+     sub:L?'Mentorat technique, DQA et mentorat Cordos / Majors — Région de l\'Ouest · Projet ATHECS':'Technical mentorship, DQA and Cordos / Majors mentorship — West Region · Project ATHECS',
      items:[
-      ['🧭', L?'Tout part de « Supervision »':'Everything starts from "Supervision"',
+      ['🧭', L?'Tout part de « Activités »':'Everything starts from "Activities"',
             L?'Mentorat technique (clinique et finance), DQA (RDQA), checklist district, mentorat Cordos / Majors, et les rapports avec le suivi des recommandations.':'Technical mentorship (clinical and finance), DQA (RDQA), district checklist, Cordos / Majors mentorship, and reports with recommendation follow-up.'],
       ['📶', L?'Le réseau n\'est pas nécessaire':'No network needed',
             L?'Travaillez dans la formation sanitaire sans connexion. L\'envoi se fait tout seul au retour du réseau.':'Work in the facility with no connection. Sending happens by itself when the network returns.'],
@@ -4474,7 +4474,7 @@ function tourSteps(){
             L?'Scores, totaux, facteurs de vérification : tout se calcule. Le bouton i à côté d\'un résultat dit comment il est calculé, et d\'où vient une valeur reprise d\'une autre partie (marquée ↪).':'Scores, totals, verification factors: all calculated. The i button beside a result says how, and where a value taken from another part comes from (marked ↪).']
      ]},
    { t:L?'Mentorat technique, chaque trimestre':'Technical mentorship, every quarter',
-     sub:L?'Supervision ▸ Mentorat technique':'Supervision ▸ Technical mentorship',
+     sub:L?'Activités ▸ Mentorat technique':'Activities ▸ Technical mentorship',
      items:[
       ['☑', L?'Les formations sanitaires du trimestre':'The quarter\'s facilities',
             L?'L\'administrateur choisit les formations à visiter. Seules elles apparaissent, et la couverture se calcule sur elles. Les districts de la checklist district en découlent.':'The administrator chooses the facilities to visit. Only they appear, and coverage is counted on them. The district checklist\'s districts follow from them.'],
@@ -4494,7 +4494,7 @@ function tourSteps(){
             L?'Système de gestion des données par service (avec la liste des registres), forces, plan d\'action, puis les compétences de l\'équipe : celles que le RDQA vérifie déjà se notent seules.':'Data management system by service (with the register list), strengths, action plan, then team competencies: those the RDQA already checks are rated by themselves.']
      ]},
    { t:L?'Mentorat Cordos / Majors':'Cordos / Majors mentorship',
-     sub:L?'Supervision ▸ Supervisions du cycle':'Supervision ▸ Cycle supervisions',
+     sub:L?'Activités ▸ Supervisions du cycle':'Activities ▸ Cycle supervisions',
      items:[
       ['?', L?'Le bouton ? — à quoi sert la question':'The ? button — what the question is for',
             L?'Où vérifier (registre, DAMA), ce qui compte comme preuve, définition du numérateur et du dénominateur.':'Where to check (register, DAMA), what counts as evidence, the numerator and denominator definitions.'],
@@ -4521,7 +4521,7 @@ function tourSteps(){
       ['✅', L?'Approbation ou renvoi':'Approval or send-back',
             L?'Les consoles approuvent la page ou la renvoient avec la raison. Personne n\'approuve sa propre page.':'Consoles approve the page or send it back with the reason. Nobody approves their own page.'],
       ['📊', L?'Rapports et tableaux de bord':'Reports and dashboards',
-            L?'Supervision ▸ Rapports : le rapport de chaque site, l\'export Excel et le suivi des recommandations jusqu\'à leur résolution.':'Supervision ▸ Reports: each site\'s report, the Excel export and the follow-up of recommendations until resolved.']
+            L?'Activités ▸ Rapports : le rapport de chaque site, l\'export Excel et le suivi des recommandations jusqu\'à leur résolution.':'Activities ▸ Reports: each site\'s report, the Excel export and the follow-up of recommendations until resolved.']
      ]}
   ];
 }
@@ -7697,7 +7697,7 @@ function viewReport(vid){
       <div class="logos" style="margin-bottom:10px">
         <img src="${LOGO_ICAP}" style="height:34px"><img src="${LOGO_CNLS}" style="height:34px"><img src="${LOGO_CSU}" style="height:34px">
       </div>
-      <h2 style="text-align:center;margin-bottom:2px">${L?'RAPPORT DE SUPERVISION INTÉGRÉE':'INTEGRATED SUPERVISION REPORT'}</h2>
+      <h2 style="text-align:center;margin-bottom:2px">${L?'RAPPORT DE SUPERVISION INTÉGRÉE — CORDOS / MAJORS':'INTEGRATED SUPERVISION REPORT — CORDOS / MAJORS'}</h2>
       <p class="small muted" style="text-align:center;margin:0">
         ${L?'Projet ATHECS — Région de l\'Ouest':'Project ATHECS — West Region'}</p>
       <hr>
@@ -7848,7 +7848,7 @@ function viewReport(vid){
 
     <div class="rep-foot">
       NACC powered by ICAP Global Health &nbsp;©&nbsp;2025–2026 ·
-      ${L?'Projet ATHECS — Supervision intégrée, Région de l\'Ouest':'Project ATHECS — Integrated Supervision, West Region'}
+      ${L?'Projet ATHECS — Supervision intégrée Cordos / Majors, Région de l\'Ouest':'Project ATHECS — Cordos / Majors integrated supervision, West Region'}
       · ${esc(s.facility||'')} · ${esc(c.name||'')}
     </div>
   </div>
@@ -8090,7 +8090,7 @@ let DASH={cycle:'', district:'', site:''};
    The coordination team compares districts. A supervisor needs their own districts and,
    above all, the facility they have just supervised. So the dashboard splits in two, and a
    supervisor is never shown another district's figures. */
-function viewDash(){ return dashHomeCard() + (can('dashRegional') ? viewDashRegional() : viewDashMine()); }
+function viewDash(){ return dashHomeCard() + dashQuality() + `<h2 style="margin:18px 0 8px">${LANG==='fr'?'Mentorat Cordos / Majors':'Cordos / Majors mentorship'}</h2>` + (can('dashRegional') ? viewDashRegional() : viewDashMine()); }
 
 /* An EMPTY scope means NOTHING, never everything.
    This used to return null for an empty list, and every caller reads null as
@@ -8370,58 +8370,72 @@ function viewDashMine(){
    site that is not in the new cycle shows an empty screen with no explanation. */
 function dashPickCycle(v){ DASH.cycle = v; DASH.site = ''; render(); }
 
-/* THE PREVIOUS SUPERVISION AGAINST THE DQA, AREA BY AREA                     (v5.34.0)
-   The supervision asked four DQA questions: DAMA against the register, all ages together. The
-   DQA checks the same four indicators among others. Only facilities with both are used, so the
-   two columns are about the same places. The public page shows the same as percentages only. */
-function prevDqaRows(vs, cyc, f){
-  const done = ['SUBMITTED', 'APPROVED', 'SIGNED'], bySite = {};
-  vs.forEach(v => { if(!bySite[v.siteId] || (v.submitted || 0) > (bySite[v.siteId].submitted || 0)) bySite[v.siteId] = v; });
-  return [['Q35', 'HTS_TST', 'Dépistage', 'Testing'], ['Q36', 'HTS_POS', 'Testés positifs', 'Tested positive'],
-          ['Q37', 'TX_NEW', 'Nouveaux sous ARV', 'New on treatment'], ['Q38', 'TX_CURR', 'File active', 'Active file']].map(([q, id, fr, en]) => {
-    const ind = dqaInds(f).find(x => x.id === id), o = {id, fr, en, n:0, was:0, now:0, a:[0, 0], b:[0, 0], odd:[]};
-    if(ind) Object.values(bySite).forEach(v => {
-      const e = fmEntry(f.id, v.siteId); if(!e || !done.includes(fmStatus(e)) || dqaNa(e, ind)) return;
-      const an = DB.d.answers[v.id] || {};
-      const old = cycleMonths(cyc).map(m => an[q + monthKey(m)]).filter(x => x && !x.na).map(x => ({reg:dqaN(x.den), rep:dqaN(x.num)})).filter(x => x.reg != null);
-      const cur = dqaRows(f, ind, e).map(m => ({reg:dqaMonth(e, ind, m, 'REG'), rep:dqaMonth(e, ind, m, 'DAMA')})).filter(x => x.reg != null);
+/* TECHNICAL MENTORSHIP AND DQA ON THE DASHBOARD                                  (v5.34.0)
+   The latest quarter of each, on the facilities in scope: coverage, then what each area calls for,
+   in the same bands as the reports and the public page. */
+function dashQuality(){
+  const L = LANG === 'fr', key = f => String(((f.layout || {}).period || {}).key || ''), mean = xs => xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null;
+  const last = is => fmForms().filter(f => is(f) && key(f)).map(f => ({f, us:tmUnits(f), es:tmUnits(f).map(s => fmEntry(f.id, s.id)).filter(e => e && hubSettled(e))}))
+    .filter(x => x.es.length).sort((a, b) => key(b.f).localeCompare(key(a.f)))[0];
+  const line = (t, p, sub) => `<div style="margin-bottom:9px"><div class="spread small"><span>${esc(t)}${sub ? ` <span class="xs muted">${esc(sub)}</span>` : ''}</span><b class="sc" style="white-space:nowrap">${pc(p)}</b></div>
+      <div class="bar"><i style="width:${p || 0}%;background:${p < 50 ? 'var(--bad)' : p < 95 ? 'var(--warn)' : 'var(--ok)'}"></i></div><div class="xs muted">${dqaApp(p / 100, L)}</div></div>`;
+  const areas = rows => rows.filter(r => r[1] != null).sort((a, b) => a[1] - b[1]).map(r => line(...r)).join('');
+  const head = (t, x) => `<div class="spread"><h3>${t} · ${esc(key(x.f))}</h3><span class="chip">${x.es.length} / ${x.us.length} ${L ? 'FS soumises' : 'facilities submitted'}</span></div>`;
+  const T = last(f => tmIs(f) && !tmDist(f)), D = last(dqaIs); let h = '';
+  if(T){ const sc = T.es.map(e => tmScores(T.f, e));
+    h += `<div class="card">${head(L ? 'Mentorat technique' : 'Technical mentorship', T)}
+      <p class="small">${L ? 'Score moyen' : 'Average score'} : <b>${pc(mean(sc.map(x => x.all).filter(x => x != null)))}</b></p>
+      ${areas((T.f.layout.sections || []).map(s => [s.fr || s.k, mean(sc.map(x => x.sec[s.k]).filter(x => x != null))]))}</div>`; }
+  if(D){ const lv = id => D.es.map(e => dqaLvl(D.f, e, e.siteId, id)).filter(x => /^[123]$/.test(x)).map(x => (x - 1) * 50);
+    const weak = DQA_GUIDE.mods.flatMap(m => m.items).map(it => ({it, xs:lv(it.id)})).filter(x => x.xs.length && mean(x.xs) < 95).sort((a, b) => mean(a.xs) - mean(b.xs)).slice(0, 5);
+    h += `<div class="card">${head('DQA', D)}
+      <p class="xs muted">${L ? 'Domaines de compétence de l\'équipe, et la réponse que chacun demande. Maîtrisé = 100, partiel = 50, non maîtrisé = 0.' : 'The team\'s competency areas, and the response each calls for. Mastered = 100, partial = 50, not mastered = 0.'}</p>
+      ${areas(DQA_GUIDE.mods.map(m => [m.k + ' · ' + m.t, mean(m.items.flatMap(it => lv(it.id)))]))}
+      ${weak.length ? `<h4 style="margin:12px 0 6px">${L ? 'À renforcer d\'abord' : 'To strengthen first'}</h4><ul class="small" style="margin:0;padding-left:18px">${weak.map(x =>
+        `<li style="margin-bottom:6px"><b>${esc(x.it.id + ' · ' + x.it.q)}</b> — ${pc(mean(x.xs))} (${x.xs.length} FS)<div class="xs muted">${esc(x.it.how)}</div></li>`).join('')}</ul>` : ''}</div>`
+      + prevDqaCard(D.f, D.es, key(D.f), L); }
+  return h;
+}
+/* THE PREVIOUS TECHNICAL MENTORSHIP AGAINST THE DQA, AREA BY AREA
+   Until FY26 the technical mentorship checklist held four DQA checks: DAMA against the register,
+   all ages together. Each facility's latest DQA is set beside its own last quarter before it. */
+function prevDqaRows(f, es, k){
+  const mean = xs => xs.reduce((t, x) => t + x.reg, 0) / xs.length;
+  return [['HTS_TST', 'Dépistage', 'Testing'], ['HTS_POS', 'Testés positifs', 'Tested positive'],
+          ['TX_NEW', 'Nouveaux sous ARV', 'New on treatment'], ['TX_CURR', 'File active', 'Active file']].map(([id, fr, en]) => {
+    const ind = dqaInds(f).find(x => x.id === id), o = {fr, en, n:0, was:0, now:0, a:[0, 0], b:[0, 0], odd:[]};
+    if(ind) es.forEach(e => {
+      const p = (DB.d.hist || []).filter(x => x.s === e.siteId && x.q < k).sort((a, b) => b.q.localeCompare(a.q))[0]; if(!p || dqaNa(e, ind)) return;
+      const past = i => Object.keys(p.v[i] || {}).sort().map(m => ({reg:dqaN(p.v[i][m].REG), rep:dqaN(p.v[i][m].DAMA)})).filter(x => x.reg != null);
+      const old = past(id), cur = dqaRows(f, ind, e).map(m => ({reg:dqaMonth(e, ind, m, 'REG'), rep:dqaMonth(e, ind, m, 'DAMA')})).filter(x => x.reg != null);
       if(!old.length || !cur.length) return;
-      const fig = xs => ind.stock ? xs[xs.length - 1].reg : xs.reduce((t, x) => t + x.reg, 0) / xs.length, w = fig(old), c = fig(cur);
+      [[old, o.a], [cur, o.b]].forEach(([xs, t]) => xs.forEach(x => { const vf = dqaVf(x.reg, x.rep); if(vf == null) return; t[1]++; if(dqaBand(f, vf) === 'g') t[0]++; }));
+      const w = ind.stock ? old[old.length - 1].reg : mean(old), c = ind.stock ? cur[cur.length - 1].reg : mean(cur);
       /* typed in the wrong box, as in quality.js: an active file that moved by more than half, or
          more people started in a month than a quarter of the active file */
-      const last = cycleMonths(cyc).map(m => an['Q38' + monthKey(m)]).filter(x => x && !x.na).map(x => dqaN(x.den)).filter(x => x != null).pop() || 0;
-      if(ind.stock ? (c > w * 1.5 || c < w * 0.5) : id === 'TX_NEW' && last >= 50 && w > last / 4){ o.odd.push({s:v.siteId, w, c, l:LANG === 'fr' ? fr : en}); return; }
+      const st = dqaInds(f).find(x => x.id === 'TX_CURR'), file = [(past('TX_CURR').pop() || {}).reg || 0, st ? dqaMonth(e, st, dqaRows(f, st, e)[0], 'REG') || 0 : 0];
+      if(ind.stock ? (c > w * 1.5 || c < w * 0.5) : id === 'TX_NEW' && [w, c].some((x, i) => file[i] >= 50 && x > file[i] / 4)){ o.odd.push({s:e.siteId, w, c, l:LANG === 'fr' ? fr : en}); return; }
       o.n++; o.was += w; o.now += c;
-      [[old, o.a], [cur, o.b]].forEach(([xs, t]) => xs.forEach(x => { const p = dqaVf(x.reg, x.rep); if(p == null) return; t[1]++; if(dqaBand(f, p) === 'g') t[0]++; }));
     });
     return o;
   });
 }
-function prevDqaCard(inScope, cyc, L){
-  const key = x => String(((x.layout || {}).period || {}).key || ''), done = ['SUBMITTED', 'APPROVED', 'SIGNED'];
-  const f = fmForms().filter(x => dqaIs(x) && key(x) && (DB.d.formEntries || []).some(e => e.formId === x.id && done.includes(fmStatus(e))))
-    .sort((a, b) => key(b).localeCompare(key(a)))[0];
-  if(!f) return '';
-  /* the chosen cycle when it came before that DQA, otherwise the latest one that did */
-  const qk = c => 'FY' + String(c.fy).slice(-2) + 'Q' + c.q, before = DB.d.cycles.filter(c => c.fy && c.q && qk(c) < key(f)).sort((a, b) => qk(b).localeCompare(qk(a)));
-  const of = c => DB.d.visits.filter(v => v.cycleId === c.id && countable(v) && inScope(v) && siteInCycle(v.siteId, c.id));
-  cyc = before.find(c => cyc && c.id === cyc.id) || before.find(c => of(c).length);
-  if(!cyc) return '';
-  const rows = prevDqaRows(of(cyc), cyc, f), odd = rows.flatMap(r => r.odd); if(!rows.some(r => r.n) && !odd.length) return '';
+function prevDqaCard(f, es, k, L){
+  const rows = prevDqaRows(f, es, k), odd = rows.flatMap(r => r.odd); if(!rows.some(r => r.n) && !odd.length) return '';
   const nb = v => Math.round(v).toLocaleString(L ? 'fr-FR' : 'en-GB'), sh = t => t[1] ? pc(t[0] / t[1] * 100) : '—';
   return `<div class="card">
-    <h3>${L ? 'Supervision précédente et DQA, domaine par domaine' : 'Previous supervision and DQA, area by area'}</h3>
+    <h3>${L ? 'Mentorat technique précédent et DQA, domaine par domaine' : 'Previous technical mentorship and DQA, area by area'}</h3>
     <p class="xs muted" style="margin:0 0 8px">${L
-      ? 'Registre, mêmes formations sanitaires. Moyenne par mois ; pour la file active, le dernier mois. « Concorde » : part des chiffres DAMA dans les limites de la DQA.'
-      : 'Register, same facilities. Average per month; for the active file, the latest month. "Matches": share of DAMA figures within the DQA limits.'}</p>
-    <div class="tw"><table><thead><tr><th>${L ? 'Domaine' : 'Area'}</th><th>FS</th><th>${esc(cyc.name)}</th><th>DQA ${esc(key(f))}</th><th>${L ? 'Évolution' : 'Change'}</th><th>${L ? 'Concorde avant' : 'Matched before'}</th><th>${L ? 'Concorde DQA' : 'Matches in DQA'}</th></tr></thead>
+      ? 'Registre, mêmes formations sanitaires : le dernier trimestre du mentorat technique de chacune, puis la DQA. Somme des moyennes par mois ; pour la file active, le dernier mois. « Concorde » : part des chiffres DAMA dans les limites de la DQA.'
+      : 'Register, same facilities: each one\'s last technical mentorship quarter, then the DQA. Sum of the monthly averages; for the active file, the latest month. "Matches": share of DAMA figures within the DQA limits.'}</p>
+    <div class="tw"><table><thead><tr><th>${L ? 'Domaine' : 'Area'}</th><th>FS</th><th>${L ? 'Mentorat précédent' : 'Previous mentorship'}</th><th>DQA ${esc(k)}</th><th>${L ? 'Évolution' : 'Change'}</th><th>${L ? 'Concorde avant' : 'Matched before'}</th><th>${L ? 'Concorde DQA' : 'Matches in DQA'}</th></tr></thead>
     <tbody>${rows.map(r => `<tr><td><b>${L ? r.fr : r.en}</b></td><td>${r.n}</td><td>${r.n ? nb(r.was) : '—'}</td><td>${r.n ? nb(r.now) : '—'}</td>
       <td>${r.n && r.was ? (p => (p > 0 ? '+' : p < 0 ? '−' : '') + Math.abs(p) + '%')(Math.round((r.now / r.was - 1) * 100)) : '—'}</td><td>${sh(r.a)}</td><td>${sh(r.b)}</td></tr>`).join('')}</tbody></table></div>
-    ${odd.length ? `<div class="banner b-warn xs" style="margin-top:8px"><b>${L ? 'À vérifier, laissé hors du tableau' : 'To check, left out of the table'}</b>: ${
+    ${odd.length ? `<div class="banner b-warn xs" style="margin-top:8px"><b>${L ? 'À vérifier, laissé hors des totaux' : 'To check, left out of the totals'}</b>: ${
       odd.map(x => esc((siteById(x.s) || {}).facility || x.s) + ' (' + esc(x.l.toLowerCase()) + ') ' + nb(x.w) + ' → ' + nb(x.c)).join(' ; ')}</div>` : ''}
     <p class="xs muted" style="margin:8px 0 0">${L
-      ? 'Les deux outils n\'ont pas la même conception : la supervision comparait seulement DAMA au registre, sans tranches d\'âge, pour ces quatre indicateurs. La DQA vérifie plus d\'indicateurs et plus de sources. Une différence peut donc venir de l\'outil.'
-      : 'The two tools were not designed the same way: the supervision only compared DAMA with the register, without age groups, for these four indicators. The DQA checks more indicators and more sources. A difference can therefore come from the tool.'}</p>
+      ? 'Les deux outils n\'ont pas la même conception : la checklist du mentorat technique comparait seulement DAMA au registre, sans tranches d\'âge, pour ces quatre indicateurs. La DQA vérifie plus d\'indicateurs et plus de sources. Une différence peut donc venir de l\'outil.'
+      : 'The two tools were not designed the same way: the technical mentorship checklist only compared DAMA with the register, without age groups, for these four indicators. The DQA checks more indicators and more sources. A difference can therefore come from the tool.'}</p>
   </div>`;
 }
 
@@ -8593,7 +8607,6 @@ function viewDashRegional(){
   </div>
 
   ${covCard}
-  ${prevDqaCard(inScope, cycObj, L)}
 
   <div class="grid g3 rings" style="margin-bottom:13px">
     <div class="stat">${ring(rOverall,58,LANG==='fr'?'Score régional':'Regional score',
@@ -9017,7 +9030,7 @@ function viewAdmin(tab){
                     'users','cfg','audit','slots','sync','inst','tm'];
   if(!ALL_TABS.includes(tab)) tab = 'supervisions';
   const here = (tabs.filter(t => t[0] === tab)[0] || [tab, ''])[1].replace(/ <span.*$/, '');
-  const up = tab === 'supervisions' ? ['#/sup', 'Supervision'] : ['#/maint', 'Maintenance'];
+  const up = tab === 'supervisions' ? ['#/sup', L ? 'Activités' : 'Activities'] : ['#/maint', 'Maintenance'];
   return `<div class="card tight"><div class="spread">
       <div><button class="btn sec sm" onclick="go('${up[0]}')">‹ ${up[1]}</button>
       <h2 style="margin:8px 0 0">${tab === 'supervisions' ? (L ? 'Mentorat Cordos / Majors — revue' : 'Cordos / Majors mentorship — review') : here}</h2></div>${scopeChip()}</div></div>
@@ -11421,6 +11434,7 @@ async function pullData(full, deep){
        sent a drawn signature. It decides; the app only asks. */
     const res = await keyedGet(api+'?action=data&token='+encodeURIComponent(apiToken())
       +'&since='+since+(full?'&full=1':'')
+      +'&hist='+encodeURIComponent(DB.d.histKey||'0')
       +'&uid='+encodeURIComponent((me()||{}).id||''));
     j = await res.json();
   }catch(e){ return {changed:0, error:String(e)}; }
@@ -11589,6 +11603,7 @@ async function pullData(full, deep){
     DB.d.forms = j.forms.slice();
     changed += j.forms.length ? 1 : 0;
   }
+  if(Array.isArray(j.hist)){ DB.d.hist = j.hist; DB.d.histKey = j.histKey || ''; changed++; }
   (j.formEntries || []).forEach(re => {
     if(!re || !re.id) return;
     const i = DB.d.formEntries.findIndex(x => x.id === re.id);
@@ -15863,7 +15878,7 @@ function viewTmList(f){
       <td style="text-align:right"><button class="btn sec sm" onclick="go('#/fm/${dtaaK(f.id)}/${dtaaK(u.id)}')">${e ? (L ? 'Ouvrir' : 'Open') : (L ? 'Remplir' : 'Fill')}</button></td></tr>`;
   }).join('');
   return `<div class="card">
-    <button class="btn sec sm" onclick="go(hubLive(f) ? '#/sup' : '#/archives')">‹ ${hubLive(f) ? 'Supervision' : 'Archives'}</button>
+    <button class="btn sec sm" onclick="go(hubLive(f) ? '#/sup' : '#/archives')">‹ ${hubLive(f) ? (LANG === 'fr' ? 'Activités' : 'Activities') : 'Archives'}</button>
     <h2 style="margin:8px 0 2px">${esc(f.title || '')}</h2>
     <div class="small muted">${esc(tmMonths(f).join(', '))} · ${sub.length} / ${all.length} ${L ? 'soumis' : 'submitted'}</div>
     <div class="row" style="margin-top:10px;gap:6px">
@@ -17354,7 +17369,7 @@ function viewDqaList(f){
     return `<tr><td class="stick">${esc(u.district)}</td><td>${esc(u.facility)}</td><td>${st ? fmChip(st) : ''}</td>
       ${keyInds.map(ind => { const p = e ? dqaWorst(f, e, ind) : null; return `<td><span class="chip ${dqaBand(f, p)}">${dqaVfTxt(p)}</span></td>`; }).join('')}
       <td style="text-align:right"><button class="btn sec sm" onclick="go('#/fm/${dtaaK(f.id)}/${dtaaK(u.id)}')">${e ? (L ? 'Ouvrir' : 'Open') : (L ? 'Remplir' : 'Fill')}</button></td></tr>`; }).join('');
-  return `<div class="card"><button class="btn sec sm" onclick="go(hubLive(f) ? '#/sup' : '#/archives')">‹ ${hubLive(f) ? 'Supervision' : 'Archives'}</button>
+  return `<div class="card"><button class="btn sec sm" onclick="go(hubLive(f) ? '#/sup' : '#/archives')">‹ ${hubLive(f) ? (LANG === 'fr' ? 'Activités' : 'Activities') : 'Archives'}</button>
     <h2 style="margin:8px 0 2px">${esc(f.title || '')}</h2>
     <div class="small muted">${esc(tmMonths(f).join(', '))} · ${sub.length} / ${all.length} ${L ? 'soumis' : 'submitted'}${tmPlan(f) ? ' · ' + (L ? 'formations sanitaires prévues pour le trimestre' : 'facilities planned for the quarter') : ''}</div>
     <div class="row" style="margin-top:10px;gap:6px">
@@ -17806,7 +17821,7 @@ function hubHero(){
     : Array.isArray(u.districts) && u.districts.length ? u.districts.join(', ') : '';
   return `<div class="hub-hero${anim ? ' anim' : ''}" style="--el:${anim ? el : 0}ms">
     <div class="hub-acr" aria-label="ATHECS — ${ATHECS_WORDS.map(w => w[0] + w[1]).join(' ')}">${ATHECS_WORDS.map(w => `<span><b>${w[0]}</b><i>${w[1]}</i></span>`).join('')}</div>
-    <div class="hub-sub">${L ? 'Supervision intégrée · Région de l\'Ouest' : 'Integrated supervision · West Region'}</div>
+    <div class="hub-sub">${L ? 'Mentorat technique · DQA · Mentorat Cordos / Majors — Région de l\'Ouest' : 'Technical mentorship · DQA · Cordos / Majors mentorship — West Region'}</div>
     <div class="hub-me"><b>${esc(u.name || '')}</b><span>${esc(rolesLabel(u))}${where ? ' · ' + esc(where) : ''}</span></div>
   </div>`;
 }
@@ -17849,11 +17864,12 @@ function hubPeriods(){
 function hubQuarter(p, L){
   const S = p.forms.filter(f => tmIs(f) && !tmDist(f))[0], D = p.forms.filter(f => tmIs(f) && tmDist(f))[0], Q = p.forms.filter(dqaIs)[0];
   const any = S || D || Q, per = any ? (any.layout.period || {}) : {};
-  return hubGroup((L ? 'Mentorat technique · ' : 'Technical mentorship · ') + esc(p.key) + (per.months ? ' (' + esc(tmMonthsTxt(per.months)) + ')' : ''), [
+  const when = esc(p.key) + (per.months ? ' (' + esc(tmMonthsTxt(per.months)) + ')' : '');
+  return hubGroup((L ? 'Mentorat technique · ' : 'Technical mentorship · ') + when, [
     S && hubCard('Cl', 'clin', L ? 'Clinique' : 'Clinical', hubProg(S) + hubSt(S), hubOpen(S, 'clin'), hubWait(S)),
     S && hubCard('Fi', 'fin', L ? 'Finance' : 'Finance', (L ? 'Gestion des fonds de la FOSA' : 'Facility funds management') + hubSt(S), hubOpen(S, 'fin')),
-    Q && hubCard('DQ', 'dqa', 'DQA (RDQA)', hubProg(Q) + hubSt(Q), hubOpen(Q), hubWait(Q)),
-    D && hubCard('Di', 'dist', L ? 'Checklist district' : 'District checklist', hubProg(D) + hubSt(D), hubOpen(D), hubWait(D))]);
+    D && hubCard('Di', 'dist', L ? 'Checklist district' : 'District checklist', hubProg(D) + hubSt(D), hubOpen(D), hubWait(D))])
+    + hubGroup('DQA · ' + when, [Q && hubCard('DQ', 'dqa', 'DQA (RDQA)', hubProg(Q) + hubSt(Q), hubOpen(Q), hubWait(Q))]);
 }
 /* what is waiting for this person, as cards; [] when nothing is */
 function hubTodo(){
@@ -17892,7 +17908,7 @@ function hubActivities(full){
     const sv = DB.d.visits.filter(v => v.status === 'SUBMITTED' && siteInScope(v.siteId)).length;
     return (ps.length ? (full ? ps : ps.slice(0, 1)).map(p => hubQuarter(p, L)).join('') : hubGroup(L ? 'Mentorat technique' : 'Technical mentorship', [none]))
       + hubGroup(L ? 'Mentorat Cordos / Majors' : 'Cordos / Majors mentorship', [
-          hubCard('CM', 'sup', L ? 'Supervisions du cycle' : 'The cycle\'s supervisions', L ? 'Revue, approbation et retour' : 'Review, approve and return', "go('#/admin/supervisions')", sv ? ['a', sv] : null)])
+          hubCard('CM', 'sup', L ? 'Supervisions intégrées du cycle' : 'The cycle\'s integrated supervisions', L ? 'Revue, approbation et retour' : 'Review, approve and return', "go('#/admin/supervisions')", sv ? ['a', sv] : null)])
       + (full ? hubGroup(L ? 'Rapports' : 'Reports', [hubCard('Rp', 'rep', L ? 'Rapports et suivi des recommandations' : 'Reports and follow-up of recommendations', L ? 'Mentorat technique et DQA de votre périmètre' : 'Technical mentorship and DQA in your scope', "go('#/reps')")]) : '');
   }
   const reps = repList(), repCard = hubCard('Rp', 'rep', L ? 'Mentorat technique et DQA' : 'Technical mentorship and DQA',
@@ -17915,14 +17931,14 @@ function workTiles(){
 }
 function viewSup(){
   const L = LANG === 'fr';
-  return `<div class="hub"><div class="hub-head"><h2>${L ? 'Supervision' : 'Supervision'}</h2><p>${L ? 'Tout ce qui se remplit ou se revoit : mentorat technique, DQA, mentorat Cordos / Majors, évaluation des districts, rapports.' : 'Everything filled in or reviewed: technical mentorship, DQA, Cordos / Majors mentorship, district assessment, reports.'}</p></div>
+  return `<div class="hub"><div class="hub-head"><h2>${L ? 'Activités' : 'Activities'}</h2><p>${L ? 'Tout ce qui se remplit ou se revoit : mentorat technique, DQA, mentorat Cordos / Majors, évaluation des districts, rapports.' : 'Everything filled in or reviewed: technical mentorship, DQA, Cordos / Majors mentorship, district assessment, reports.'}</p></div>
     ${hubActivities(true)}</div>`;
 }
 function viewMaint(){
   const L = LANG === 'fr', u = me() || {};
   const acc = (DB.d.users || []).filter(x => !isSlot(x) && userStatus(x) === U_PENDING).length;
   const closed = fmForms().filter(f => !hubLive(f)).length;
-  return `<div class="hub"><div class="hub-head"><h2>Maintenance</h2><p>${L ? 'Tout ce qui n\'est pas une supervision : comptes, contenu, fonctionnement, archives.' : 'Everything that is not a supervision: accounts, content, operations, archives.'}</p></div>
+  return `<div class="hub"><div class="hub-head"><h2>Maintenance</h2><p>${L ? 'Tout ce qui n\'est pas une activité : comptes, contenu, fonctionnement, archives.' : 'Everything that is not an activity: accounts, content, operations, archives.'}</p></div>
   ${hubGroup(L ? 'Comptes' : 'Accounts', [
     hubCard('Ac', 'usr', L ? 'Validations des comptes' : 'Account approvals', L ? 'Inscriptions, accès aux sites, changements de rôle' : 'Sign-ups, site access, role changes', "go('#/admin/approvals')", acc ? ['a', acc] : null),
     hubCard('Ut', 'usr', L ? 'Utilisateurs' : 'Users', L ? 'Comptes, rôles, districts, sites' : 'Accounts, roles, districts, sites', "go('#/admin/users')"),
@@ -18526,7 +18542,7 @@ function viewReps(){
       <span class="hub-ic">${dqaIs(f) ? '🔎' : tmDist(f) ? '🏛' : '🩺'}</span>
       <span class="hub-tx"><b>${esc(s.facility || s.district)}</b><span>${esc((dqaIs(f) ? 'DQA' : (L ? 'Mentorat technique' : 'Technical mentorship') + (tmDist(f) ? ' — district' : '')) + ' · ' + (p.key || '') + (s.facility ? ' · ' + s.district : ''))}${sc != null ? ' · ' + tmPctTxt(sc) : ''}</span></span>
       ${open ? `<span class="hub-badge a">${open}</span>` : '<span class="hub-badge g">✓</span>'}<span class="hub-go">→</span></button>`; };
-  return `<div class="card"><button class="btn sec sm" onclick="go((isSlot(me()) && !isDistStaff()) || canSupervise() ? '#/sup' : '#/home')">‹ ${(isSlot(me()) && !isDistStaff()) || canSupervise() ? 'Supervision' : (L ? 'Accueil' : 'Home')}</button>
+  return `<div class="card"><button class="btn sec sm" onclick="go((isSlot(me()) && !isDistStaff()) || canSupervise() ? '#/sup' : '#/home')">‹ ${(isSlot(me()) && !isDistStaff()) || canSupervise() ? (L ? 'Activités' : 'Activities') : (L ? 'Accueil' : 'Home')}</button>
     <h2 style="margin:8px 0 2px">${L ? 'Rapports de mentorat technique et DQA' : 'Technical mentorship and DQA reports'}</h2>
     <p class="small muted" style="margin:0">${L ? 'Les rapports soumis sur les sites de votre périmètre. Suivez ici leurs recommandations : en cours, résolue.' : 'Submitted reports on the sites in your scope. Follow up their recommendations here: ongoing, resolved.'}</p></div>
     ${reps.length ? `<div class="hub-grid">${reps.sort((a, b) => (b.updated || 0) - (a.updated || 0)).map(row).join('')}</div>` : `<div class="card"><p class="muted" style="margin:0">${L ? 'Aucun rapport soumis pour l\'instant.' : 'No report submitted yet.'}</p></div>`}`;

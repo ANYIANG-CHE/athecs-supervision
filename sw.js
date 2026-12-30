@@ -1,4 +1,4 @@
-/* INTEGRATED SUPERVISION WEST REGION — ATHECS
+/* ATHECS — MENTORSHIP, DQA AND SUPERVISION, WEST REGION
    Service worker: lets the app open with no network at all.
    NACC powered by ICAP Global Health © 2025-2026
 
