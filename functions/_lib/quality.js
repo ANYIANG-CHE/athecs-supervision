@@ -99,7 +99,39 @@ export function codeOf(text, L){
   return it ? {k:'sys', f:String(it.id)} : {k:'', f:''};
 }
 
-/* q: {forms, entries, recs, sites: Set of published ids, late: date → bool, tms: any → ms} */
+/* ---------- the previous supervision against the DQA ----------
+   The Cordos / Majors supervision asked four DQA questions, month by month: DAMA (numerator)
+   against the register (denominator), all ages together. The DQA checks the same four indicators
+   among others, so only that common part is compared. Published: match factors, the change of the
+   register figure in whole percent, and two rates. The figures themselves stay here. */
+export const SAME = {Q35:'HTS_TST', Q36:'HTS_POS', Q37:'TX_NEW', Q38:'TX_CURR'};
+const sum = xs => xs.length ? xs.reduce((a, b) => a + b, 0) : null;
+const rate = (n, d) => n == null || !d ? null : Math.min(100, r2(n / d * 100));
+/* A figure typed in the wrong box: an active file does not move by more than half in a quarter,
+   and nobody starts more than a quarter of a real active file in one month. */
+const NEWMAX = r => r.TX_CURR >= 50 && r.TX_NEW > r.TX_CURR / 4;
+const oddFig = (i, was, now) => i === 'TX_CURR' ? now[i] > was[i] * 1.5 || now[i] < was[i] * .5 : i === 'TX_NEW' && (NEWMAX(was) || NEWMAX(now));
+function oldPage(p){
+  const o = {chk:[], reg:{}, rate:{}};
+  Object.keys(SAME).forEach(c => { const ms = (p.a[c] || []).map(x => ({m:x.m, reg:N(x.den), rep:N(x.num)})).filter(x => x.reg != null).sort((a, b) => a.m < b.m ? -1 : 1);
+    if(!ms.length) return;
+    o.chk.push({i:SAME[c], m:ms.map(x => x.m), v:ms.map(x => factor(x.reg, x.rep))});
+    o.reg[SAME[c]] = c === 'Q38' ? ms[ms.length - 1].reg : mean(ms.map(x => x.reg)); });
+  o.rate.POS = rate(o.reg.HTS_POS, o.reg.HTS_TST);
+  const tb = (p.a.Q19 || [])[0]; if(tb) o.rate.TB = rate(N(tb.num), N(tb.den));
+  return o;
+}
+function regPage(L, d){
+  const nM = ((L.period || {}).months || []).length || 3, o = {reg:{}, rate:{}};
+  const of = id => { const ind = (L.indicators || []).find(i => i.id === id && !i.retired && !i.off); if(!ind || naOf(d, ind)) return [];
+    return rowsOfInd(d, ind, nM).map(m => month(d, ind, m, 'REG')).filter(x => x != null); };
+  Object.values(SAME).forEach(id => { const v = mean(of(id)); if(v != null) o.reg[id] = v; });
+  o.rate.POS = rate(o.reg.HTS_POS, o.reg.HTS_TST);
+  o.rate.TB = rate(sum(of('TB_STAT_N')), sum(of('TB_STAT_D')));
+  return o;
+}
+
+/* q: {forms, entries, recs, prev: the supervisions' DQA answers, sites: Set of published ids, late: date → bool, tms: any → ms} */
 export function dashQuality(q){
   const forms = [], peer = {};
   /* an archived quarter stays: it is the past of every trend. One archived with nothing submitted was a test. */
@@ -112,7 +144,9 @@ export function dashQuality(q){
     const f = {id:String(r.form_id), t:L.kind, q:String(L.period.key), L};
     forms.push(f); if(f.t === 'tm') peer[f.q] = f;
   });
-  const out = {quarters:[], text:{}, dqa:[], tm:[], state:[], rec:[]};
+  const out = {quarters:[], text:{}, dqa:[], tm:[], state:[], rec:[], prev:{chk:[], chg:[], rate:[]}};
+  const old = (q.prev || []).map(p => ({q:p.q, s:p.s, ap:p.ap, o:oldPage(p)})), rates = (t, r, o) => Object.keys(o.rate).forEach(i => { if(o.rate[i] != null) out.prev.rate.push({t, q:r.q, s:r.s, ap:r.ap, i, v:o.rate[i]}); });
+  old.forEach(p => { p.o.chk.forEach(c => out.prev.chk.push({q:p.q, s:p.s, ap:p.ap, i:c.i, m:c.m, v:c.v})); rates('sup', p, p.o); });
   if(!forms.length) return out;
   const recSt = {}; q.recs.forEach(r => { recSt[String(r.rec_id)] = {st:String(r.status || '').toUpperCase(), at:q.tms(r.at)}; });
   const qs = {};
@@ -139,6 +173,9 @@ export function dashQuality(q){
     const d = parse(r.data); if(!d || typeof d !== 'object') return;
     const ap = st !== 'SUBMITTED', page = f.t === 'dqa' ? dqaPage(f.L, d) : tmPage(f.L, d);
     out[f.t].push(Object.assign({q:f.q, s, ap}, page));
+    if(f.t === 'dqa'){ const now = regPage(f.L, d); rates('dqa', {q:f.q, s, ap}, now);
+      old.filter(p => p.s === s && p.q < f.q).forEach(p => Object.keys(now.reg).forEach(i => { if(p.o.reg[i] > 0)
+        out.prev.chg.push({p:p.q, q:f.q, s, ap:ap && p.ap, i, v:Math.round((now.reg[i] / p.o.reg[i] - 1) * 100), odd:oddFig(i, p.o.reg, now.reg)}); })); }
     const push = (k, item, own, due, c) => { const x = recSt[String(r.entry_id) + '|' + k + '|' + item];
       let w = (x && x.st) || String(own || 'OPEN').toUpperCase(); if(w !== 'RESOLVED' && w !== 'ONGOING') w = 'OPEN';
       const day = /^\d{4}-\d{2}-\d{2}$/.test(String(due || '')) ? String(due) : '';

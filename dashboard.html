@@ -184,6 +184,12 @@ const PAIRS = {
   ncd:{fr:'Maladies non transmissibles', en:'Non-communicable diseases', q:{Q53:'6.1', Q54:'6.2', Q55:'6.3', Q56:'6.4', Q57:'6.5'}}
 };
 
+/* The areas both the previous supervision and the DQA looked at. The first four are the same DQA
+   question in both; POS and TB are results both tools give. */
+const SAME = {HTS_TST:['Dépistage', 'Testing'], HTS_POS:['Testés positifs', 'Tested positive'], TX_NEW:['Nouveaux sous ARV', 'New on treatment'], TX_CURR:['File active', 'Active file']};
+const AREA = {...SAME, POS:['Taux de positivité', 'Positivity rate'], TB:['Patients TB avec statut VIH connu', 'TB patients with known HIV status']};
+const area = i => W(...AREA[i]);
+
 /* =====================================================================
    THE FACTS. One flat list per kind of fact, all with q (FY27Q1) and s (site):
      cov   {t, st, dt, up, fill}     one per planned facility and quarter
@@ -194,11 +200,14 @@ const PAIRS = {
      sys   {ap, e, v}                DQA system assessment, out of 3
      na    {ap, i, why}              DQA indicator not evaluated
      rec   {t, ap, k, f, st, due, late}
+     old   {ap, i, src, m, v}        chk, as the previous supervision found it (DAMA only)
+     chg   {ap, i, p, v}             register figure of the DQA against quarter p, % change
+     rate  {t, ap, i, v}             POS, TB
    Everything on screen, every drill-down and every file is a slice of these.
    ===================================================================== */
 const siteOf = s => B.sites[s] || {id:s, name:s, district:'', region:''};
 function build(){
-  const b = B = {sites:{}, cov:[], score:[], sec:[], item:[], chk:[], sys:[], na:[], rec:[], vf:{}, one:[]};
+  const b = B = {sites:{}, cov:[], score:[], sec:[], item:[], chk:[], sys:[], na:[], rec:[], old:[], chg:[], rate:[], vf:{}, one:[]};
   (A.sites || []).forEach(s => { b.sites[s.id] = s; });
   const all = Object.keys(b.sites), known = s => !!b.sites[s];
   const qk = {};
@@ -235,6 +244,10 @@ function build(){
       Object.entries(r.sec).forEach(([e, v]) => b.sys.push({...o, e, v}));
       Object.entries(r.na).forEach(([i, why]) => b.na.push({...o, i, why})); });
     Q.rec.forEach(r => b.rec.push({...r}));
+    const pv = Q.prev || {chk:[], chg:[], rate:[]};
+    pv.chk.filter(r => known(r.s)).forEach(r => r.v.forEach((v, n) => { if(v != null) b.old.push({t:'sup', q:r.q, s:r.s, ap:r.ap, i:r.i, src:'DAMA', m:r.m[n] || '', v}); }));
+    pv.chg.filter(r => known(r.s)).forEach(r => b.chg.push({...r, t:'dqa'}));
+    pv.rate.filter(r => known(r.s)).forEach(r => b.rate.push({...r}));
   }
   /* one-time instruments: here only while they are open */
   b.one = (A.forms || []).filter(f => String(f.status).toUpperCase() === 'OPEN' && f.kind !== 'tm' && f.kind !== 'dqa' && !/^(TM|DQA)-/.test(f.id))
@@ -259,6 +272,7 @@ const M = {   /* how a set of rows becomes one figure */
   avg:rs => mean(rs.map(r => r.v)),
   match:rs => { const a = rs.filter(told); return a.length ? a.filter(good).length / a.length * 100 : null; },
   n:rs => rs.length, solved:rs => rs.length ? rs.filter(r => r.st === 'RESOLVED').length / rs.length * 100 : null,
+  med:rs => { const a = rs.map(r => r.v).sort((x, y) => x - y), n = a.length; return n ? (a[(n - 1) >> 1] + a[n >> 1]) / 2 : null; },
   gap:rs => rs.length ? mean(rs.map(r => r.b)) - mean(rs.map(r => r.a)) : null
 };
 const QL = q => q.slice(0, 4) + ' ' + q.slice(4);
@@ -299,7 +313,7 @@ const xRows = () => X.rows.filter(r => (!X.path.length || siteOf(r.s).district =
 /* the columns of each kind of fact. Percentages, statuses and dates: never a register count. */
 function cols(k, r){
   const o = {}, c1 = v => v == null ? '' : num(v, 1);
-  if(k !== 'chk' && k !== 'sys' && k !== 'one' && k !== 'pair' && k !== 'na') o[W('Activité', 'Activity')] = NAME(r.t);
+  if(!['sys', 'one', 'pair', 'na', 'hist', 'chg'].includes(k)) o[W('Activité', 'Activity')] = NAME(r.t);
   o.District = siteOf(r.s).district || '—'; o[W('Formation sanitaire', 'Facility')] = siteOf(r.s).name;
   if(r.q) o[W('Trimestre', 'Quarter')] = QL(r.q);
   if(k === 'cov' || k === 'one'){ o[W('Statut', 'Status')] = st(r.st);
@@ -316,6 +330,9 @@ function cols(k, r){
     o[W('Résultat', 'Result')] = r.v === 'x' ? W('Non rapporté', 'Not reported') : good(r) ? W('Concorde', 'Matches') : r.v === 'inf' || r.v > 100 ? W('Sous-rapporté', 'Under-reported') : W('Sur-rapporté', 'Over-reported'); }
   if(k === 'pair'){ o[W('Trimestre', 'Quarter')] = r.qa === r.qb ? QL(r.qa) : QL(r.qa) + ' / ' + QL(r.qb); o[W('Élément', 'Element')] = W(PAIRS[r.g].fr, PAIRS[r.g].en); o.Question = r.c + ' / ' + r.i + ' · ' + qText('tm', r.i);
     o['Cordos / Majors %'] = c1(r.a); o[W('Technique %', 'Technical %')] = c1(r.b); o[W('Écart (points)', 'Gap (points)')] = c1(r.b - r.a); }
+  if(k === 'hist'){ o[W('Trimestre', 'Quarter')] = QL(r.qa) + ' / ' + QL(r.qb); o[W('Domaine', 'Area')] = area(r.i);
+    o[W('Supervision précédente %', 'Previous supervision %')] = c1(r.a); o['DQA %'] = c1(r.b); o[W('Écart (points)', 'Gap (points)')] = c1(r.b - r.a); }
+  if(k === 'chg'){ o[W('Trimestre', 'Quarter')] = QL(r.p) + ' / ' + QL(r.q); o[W('Domaine', 'Area')] = area(r.i); o[W('Évolution %', 'Change %')] = c1(r.v); o[W('Remarque', 'Remark')] = r.odd ? W('À vérifier', 'To check') : ''; }
   if(k === 'rec'){ o[W('Constat', 'Finding')] = topic(r); o[W('Échéance', 'Deadline')] = day(r.due);
     o[W('Statut', 'Status')] = r.st === 'RESOLVED' ? W('Résolue', 'Resolved') : (r.st === 'ONGOING' ? W('En cours', 'Ongoing') : W('Ouverte', 'Open')) + (r.late ? W(', en retard', ', overdue') : '');
     const b = recheck(r); o[W('Visite suivante', 'Next visit')] = !b ? '—' : b === 'ok' ? W('Plus constaté', 'No longer found') : r.st === 'RESOLVED' ? W('Revenu', 'Came back') : W('Toujours présent', 'Still there'); }
@@ -417,18 +434,45 @@ function pairs(){
   return {qa:Qa, qb:Qb, rows:a.filter(r => r.q === Qa && back[r.i]).map(r => { const [g, i] = back[r.i], v = ix[r.s + '|' + i]; return v == null ? null : {q:Qb, qa:Qa, qb:Qb, s:r.s, g, c:r.i, i, a:r.v, b:v}; }).filter(Boolean)};
 }
 const gapO = {m:M.gap, max:'auto', fmt:pts, hi:true, kind:'pair', c:COL.x};
-function dumb(id, gs, name, wide, n){
+function dumb(id, gs, name, wide, n, o){
+  o = o || {c:COL.tm, n:[NAME('sup'), NAME('tm')], d:gapO};
   if(!gs.length) return none();
-  return leg([[COL.sup, NAME('sup')], [COL.tm, NAME('tm')]]) + (MORE[id] ? gs : gs.slice(0, n || 12)).map(g => { const a = mean(g.rows.map(r => r.a)), b = mean(g.rows.map(r => r.b));
-    return `<button class="r${wide ? ' w' : ''}" style="${wide && innerWidth >= 820 ? 'grid-template-columns:minmax(160px,42%) 1fr 104px' : wide ? 'grid-template-columns:1fr 92px' : ''}" ${on({...gapO, title:name(g.k), rows:g.rows})}><span title="${esc(name(g.k))}">${esc(name(g.k))}</span><span class="t db"><b class="ln"></b><b class="gp" style="left:${Math.min(a, b)}%;width:${Math.abs(a - b)}%"></b><b class="pt" style="left:${a}%;background:${COL.sup}"></b><b class="pt" style="left:${b}%;background:${COL.tm}"></b></span><span class="x">${pc(a)} <small>/</small> ${pc(b)}</span></button>`; }).join('') + more(id, gs.length, n || 12);
+  return leg([[COL.sup, o.n[0]], [o.c, o.n[1]]]) + (MORE[id] ? gs : gs.slice(0, n || 12)).map(g => { const a = mean(g.rows.map(r => r.a)), b = mean(g.rows.map(r => r.b));
+    return `<button class="r${wide ? ' w' : ''}" style="${wide && innerWidth >= 820 ? 'grid-template-columns:minmax(160px,42%) 1fr 104px' : wide ? 'grid-template-columns:1fr 92px' : ''}" ${on({...o.d, title:name(g.k), rows:g.rows})}><span title="${esc(name(g.k))}">${esc(name(g.k))}</span><span class="t db"><b class="ln"></b><b class="gp" style="left:${Math.min(a, b)}%;width:${Math.abs(a - b)}%"></b><b class="pt" style="left:${a}%;background:${COL.sup}"></b><b class="pt" style="left:${b}%;background:${o.c}"></b></span><span class="x">${pc(a)} <small>/</small> ${pc(b)}</span></button>`; }).join('') + more(id, gs.length, n || 12);
 }
 const pairSub = p => !p.rows.length ? W('Mêmes formations sanitaires, mêmes questions', 'Same facilities, same questions')
   : W('Mêmes ', 'Same ') + uniq(p.rows.map(r => r.s)).length + W(' formations sanitaires, mêmes questions, plus grand écart d’abord. ', ' facilities, same questions, widest gap first. ') + (p.qa === p.qb ? QL(p.qa) + '.' : `Cordos / Majors ${QL(p.qa)}, ${W('technique', 'technical')} ${QL(p.qb)} (<b>${W('trimestres différents', 'different quarters')}</b>).`);
 const themes = p => dumb('cmpT', group(p.rows, r => r.g, M.gap, true), g => W(PAIRS[g].fr, PAIRS[g].en));
 
+/* ---------- the previous supervision against the DQA ----------
+   Same facilities, latest quarter of each. Only what both designs hold is compared. */
+const same = () => get('chk').filter(r => r.src === 'DAMA' && SAME[r.i]);
+const sgn = v => v == null ? '—' : (v > 0 ? '+' : v < 0 ? '−' : '') + pc(Math.abs(v));
+function history(){
+  const old = get('old'), now = same(), ra = get('rate', 'sup'), rb = get('rate', 'dqa'), qb = qsOf(now).pop(), qs = qsOf(old), qa = qs.filter(q => q < qb).pop() || qs.pop();
+  if(!qa || !qb) return {qa, qb, match:[], rate:[], chg:[], odd:[]};
+  const row = (s, i, a, b) => ({t:'dqa', q:qb, qa, qb, s, i, a, b}), match = [], rate = [];
+  group(old.filter(r => r.q === qa), r => r.s + '|' + r.i, M.match).forEach(g => { const [s, i] = g.k.split('|'), b = M.match(now.filter(r => r.q === qb && r.s === s && r.i === i)); if(b != null) match.push(row(s, i, g.v, b)); });
+  ra.filter(r => r.q === qa).forEach(r => { const b = rb.find(x => x.q === qb && x.s === r.s && x.i === r.i); if(b) rate.push(row(r.s, r.i, r.v, b.v)); });
+  const c = get('chg').filter(r => r.p === qa && r.q === qb);
+  return {qa, qb, match, rate, chg:c.filter(r => !r.odd), odd:c.filter(r => r.odd)};
+}
+function histCards(){
+  const h = history(), o = {c:COL.dqa, n:[W('Supervision précédente', 'Previous supervision'), 'DQA'], d:{...gapO, kind:'hist'}}, order = Object.keys(AREA), by = (rs, m) => group(rs, r => r.i, m).sort((a, b) => order.indexOf(a.k) - order.indexOf(b.k));
+  const n = uniq(h.match.map(r => r.s)).length, chg = {m:M.med, max:'auto', fmt:sgn, kind:'chg', c:COL.dqa}, tk = W('Chiffres à vérifier', 'Figures to check');
+  if(!h.match.length && !h.chg.length) return `<p class="note">${W('La comparaison avec la supervision précédente demande des formations sanitaires évaluées par les deux. Choisissez toutes les années fiscales et tous les trimestres pour la voir.', 'The comparison with the previous supervision needs facilities assessed by both. Choose all fiscal years and quarters to see it.')}</p>`;
+  return `<div class="g g2">${card(W('DAMA et registre : avant et maintenant', 'DAMA and register: before and now'), `${n} ${W('formation(s) sanitaire(s) évaluée(s) par les deux. Part des chiffres concordants,', 'facility(ies) assessed by both. Share of matching figures,')} ${QL(h.qa)} ${W('puis', 'then')} ${QL(h.qb)}.`, dumb('hiM', by(h.match, M.gap), area, false, 9, o))}
+    ${card(W('Évolution des chiffres du registre', 'Change in the register figures'), W('Évolution médiane des formations sanitaires, par mois. File active : dernier mois.', 'Median change of the facilities, per month. Active file: latest month.'), bars('hiC', by(h.chg, M.med), {...chg, name:area})
+      + (h.odd.length ? `<button class="btn" style="margin-top:10px" ${on({...chg, title:tk, rows:h.odd, table:true})}>⚠ ${tk} (${h.odd.length})</button><p class="s" style="margin:6px 0 0">${W('File active qui change de plus de la moitié, ou nouveaux sous ARV trop nombreux pour la file active : probablement une erreur de saisie. Laissés hors du calcul.', 'Active file that moved by more than half, or too many new on treatment for the active file: probably a typing error. Left out of the calculation.')}</p>` : ''))}</div>
+  ${h.rate.length ? `<div class="g">${card(W('Résultats que les deux outils donnent', 'Results both tools give'), W('Moyenne des formations sanitaires évaluées par les deux', 'Average of the facilities assessed by both'), dumb('hiR', by(h.rate, M.gap), area, false, 9, o))}</div>` : ''}
+  ${sameNote()}`;
+}
+const sameNote = () => `<p class="note am"><b>${W('Les deux outils n’ont pas la même conception.', 'The two tools were not designed the same way.')}</b> ${W('La supervision Cordos / Majors comparait seulement DAMA au registre, sans tranches d’âge, pour quatre indicateurs : dépistage, testés positifs, nouveaux sous ARV et file active. La DQA vérifie plus d’indicateurs et plus de sources. Seule la partie commune est comparée, et une différence peut venir de l’outil.', 'The Cordos / Majors supervision only compared DAMA with the register, without age groups, for four indicators: testing, tested positive, new on treatment and active file. The DQA checks more indicators and more sources. Only the common part is compared, and a difference can come from the tool.')}</p>`;
+
 /* =====================================================================  THE PAGES  */
 const mentScores = () => card(W('Scores de mentorat', 'Mentorship scores'), W('Moyenne des formations sanitaires, par trimestre', 'Average of the facilities, by quarter'), lines(['sup', 'tm'].map(t => ({n:NAME(t), c:COL[t], rows:get('score', t)})), M.avg, 'score'));
-const dqaTrend = () => card(W('DQA : chiffres concordants avec le registre', 'DQA: figures that match the register'), W('Part des chiffres rapportés dans les limites du DQA', 'Share of reported figures within the DQA limits'), lines([{n:'DQA', c:COL.dqa, rows:get('chk')}], M.match, 'chk'));
+const dqaTrend = () => card(W('DQA : chiffres concordants avec le registre', 'DQA: figures that match the register'), W('Part des chiffres rapportés dans les limites du DQA', 'Share of reported figures within the DQA limits') + (get('old').length ? W('. La ligne grise relie la supervision précédente à la DQA sur leur partie commune (outils de conception différente).', '. The grey line links the previous supervision to the DQA on their common part (tools of different design).') : ''),
+  lines([{n:W('DQA complète', 'Full DQA'), c:COL.dqa, rows:get('chk')}].concat(get('old').length ? [{n:W('Partie commune : 4 indicateurs, DAMA', 'Common part: 4 indicators, DAMA'), c:'var(--ink-2)', rows:get('old').concat(same())}] : []), M.match, 'chk'));
 function ment(t){
   const sc = get('score', t), se = get('sec', t), it = get('item', t), low = group(sc, r => r.s, M.avg).filter(g => g.v < 75), lowR = low.flatMap(g => g.rows), k = W('Score moyen', 'Average score'), kl = W('Formations sanitaires sous 75 %', 'Facilities under 75%');
   return `<div class="g g4">${covTile(t, W('Couverture', 'Coverage'))}${tile(COL[t], k, pc(M.avg(sc)), W('moyenne des formations sanitaires', 'average of the facilities') + delta(sc, M.avg), {title:NAME(t) + ', ' + k.toLowerCase(), rows:sc, m:M.avg, kind:'score', c:COL[t]})}
@@ -458,6 +502,8 @@ const PAGES = {
     return `<div class="g g4">${covTile('dqa', W('Couverture DQA', 'DQA coverage'))}${tile(COL.dqa, t1, pc(M.match(k)), `${w.filter(good).length} / ${w.length} ${W('chiffres vérifiés', 'figures checked')}${delta(k, M.match)}`, {...ok, title:t1, rows:k})}
       ${tile(COL.dqa, t2, sy.length ? num(M.avg(sy), 1) + ' / 3' : '—', W('moyenne de tous les domaines', 'average of all sections') + delta(sy, M.avg, 1), {...o3, title:t2, rows:sy})}${recTile('dqa')}</div>
     <div class="g g2">${covCard('dqa')}${dqaTrend()}</div>
+    <h3 style="margin:20px 0 8px">${W('Depuis la supervision précédente, domaine par domaine', 'Since the previous supervision, area by area')}</h3>${histCards()}
+    <h3 style="margin:20px 0 8px">${W('La DQA en détail', 'The DQA in detail')}</h3>
     <div class="g g2">${card(W('Indicateurs les plus faibles', 'Weakest indicators'), W('Concordance la plus basse d’abord. Touchez pour voir les formations sanitaires.', 'Lowest match first. Choose one to see the facilities.'), bars('ind', group(k, r => r.i, M.match), {...ok, n:14}))}
       <div class="stackd">${card(W('Par source de rapportage', 'By reporting source'), W('Quel rapport concorde avec le registre', 'Which report agrees with the register'), bars('src', group(k, r => r.src, M.match), {...ok, name:s => SRC[s] || s}))}
       ${card(W('Évaluation du système, par domaine', 'System assessment by section'), W('Score sur 3, plus faible d’abord', 'Score out of 3, weakest first'), bars('sys', group(sy, r => r.e, M.avg), {...o3, name:e => secName('dqa', e), wide:true}))}</div></div>
@@ -514,6 +560,7 @@ function draw(){
       <li>${W('Scores : moyenne des formations sanitaires, chacune comptant autant. Le score de chacune est celui de l’application.', 'Scores: average of the facilities, each counting the same. Each facility’s score is the one in the app.')}</li>
       <li>${W('DQA : registre ÷ rapport × 100, mois par mois. Un chiffre concorde s’il est dans les limites fixées pour le trimestre (95 à 105 % par défaut).', 'DQA: register ÷ report × 100, month by month. A figure matches when it is within the limits set for the quarter (95 to 105% by default).')}</li>
       <li>${W('Comparaison : dernier trimestre commun aux deux mentorats, sinon le dernier de chacun ; seulement les questions répondues par les deux au même endroit.', 'Comparison: the latest quarter both mentorships share, otherwise the latest of each; only questions both answered at the same place.')}</li>
+      <li>${W('Supervision précédente et DQA : mêmes formations sanitaires, dernier trimestre de chacune, seulement les quatre indicateurs et la source (DAMA) que les deux outils ont vérifiés.', 'Previous supervision and DQA: same facilities, latest quarter of each, only the four indicators and the source (DAMA) both tools checked.')}</li>
       <li>${W('Page publique : pourcentages, statuts et dates seulement, jamais les effectifs des registres.', 'Public page: percentages, statuses and dates only, never register counts.')}</li></ul></details>
     ${srv && older(PAGE_VERSION, srv) ? `<p class="note am">${W('Cette page est plus ancienne que le serveur. Rechargez avec Ctrl+F5.', 'This page is older than the server. Reload with Ctrl+F5.')}</p>` : ''}
     ${W('Mis à jour', 'Updated')} ${esc(new Date(J.generated).toLocaleString(W('fr-FR', 'en-GB')))} · page v${PAGE_VERSION} · ${W('serveur', 'server')} v${esc(srv)}<br>NACC powered by ICAP Global Health © 2025–2026 · ATHECS`;

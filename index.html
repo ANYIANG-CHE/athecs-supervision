@@ -1754,6 +1754,9 @@ const DB = {
       if(d.formEntries.some(e => e && e.dirty)) d.config.lastData = 0;
       d.config.fmHeal585 = 1;
     }
+    /* v5.34.0: deadlines had arrived one day early (server 6.7.0 fixes it); a copy already here
+       is only corrected by asking once for everything again */
+    if(d.config && !d.config.dayHeal534){ d.config.lastData = 0; d.config.dayHeal534 = 1; }
     /* A facility now belongs to a region. Every row the app has ever held is in the
        West, so that is what a missing one reads as — never blank, because a blank
        region is a facility that a regional console cannot see. */
@@ -8367,6 +8370,61 @@ function viewDashMine(){
    site that is not in the new cycle shows an empty screen with no explanation. */
 function dashPickCycle(v){ DASH.cycle = v; DASH.site = ''; render(); }
 
+/* THE PREVIOUS SUPERVISION AGAINST THE DQA, AREA BY AREA                     (v5.34.0)
+   The supervision asked four DQA questions: DAMA against the register, all ages together. The
+   DQA checks the same four indicators among others. Only facilities with both are used, so the
+   two columns are about the same places. The public page shows the same as percentages only. */
+function prevDqaRows(vs, cyc, f){
+  const done = ['SUBMITTED', 'APPROVED', 'SIGNED'], bySite = {};
+  vs.forEach(v => { if(!bySite[v.siteId] || (v.submitted || 0) > (bySite[v.siteId].submitted || 0)) bySite[v.siteId] = v; });
+  return [['Q35', 'HTS_TST', 'Dépistage', 'Testing'], ['Q36', 'HTS_POS', 'Testés positifs', 'Tested positive'],
+          ['Q37', 'TX_NEW', 'Nouveaux sous ARV', 'New on treatment'], ['Q38', 'TX_CURR', 'File active', 'Active file']].map(([q, id, fr, en]) => {
+    const ind = dqaInds(f).find(x => x.id === id), o = {id, fr, en, n:0, was:0, now:0, a:[0, 0], b:[0, 0], odd:[]};
+    if(ind) Object.values(bySite).forEach(v => {
+      const e = fmEntry(f.id, v.siteId); if(!e || !done.includes(fmStatus(e)) || dqaNa(e, ind)) return;
+      const an = DB.d.answers[v.id] || {};
+      const old = cycleMonths(cyc).map(m => an[q + monthKey(m)]).filter(x => x && !x.na).map(x => ({reg:dqaN(x.den), rep:dqaN(x.num)})).filter(x => x.reg != null);
+      const cur = dqaRows(f, ind, e).map(m => ({reg:dqaMonth(e, ind, m, 'REG'), rep:dqaMonth(e, ind, m, 'DAMA')})).filter(x => x.reg != null);
+      if(!old.length || !cur.length) return;
+      const fig = xs => ind.stock ? xs[xs.length - 1].reg : xs.reduce((t, x) => t + x.reg, 0) / xs.length, w = fig(old), c = fig(cur);
+      /* typed in the wrong box, as in quality.js: an active file that moved by more than half, or
+         more people started in a month than a quarter of the active file */
+      const last = cycleMonths(cyc).map(m => an['Q38' + monthKey(m)]).filter(x => x && !x.na).map(x => dqaN(x.den)).filter(x => x != null).pop() || 0;
+      if(ind.stock ? (c > w * 1.5 || c < w * 0.5) : id === 'TX_NEW' && last >= 50 && w > last / 4){ o.odd.push({s:v.siteId, w, c, l:LANG === 'fr' ? fr : en}); return; }
+      o.n++; o.was += w; o.now += c;
+      [[old, o.a], [cur, o.b]].forEach(([xs, t]) => xs.forEach(x => { const p = dqaVf(x.reg, x.rep); if(p == null) return; t[1]++; if(dqaBand(f, p) === 'g') t[0]++; }));
+    });
+    return o;
+  });
+}
+function prevDqaCard(inScope, cyc, L){
+  const key = x => String(((x.layout || {}).period || {}).key || ''), done = ['SUBMITTED', 'APPROVED', 'SIGNED'];
+  const f = fmForms().filter(x => dqaIs(x) && key(x) && (DB.d.formEntries || []).some(e => e.formId === x.id && done.includes(fmStatus(e))))
+    .sort((a, b) => key(b).localeCompare(key(a)))[0];
+  if(!f) return '';
+  /* the chosen cycle when it came before that DQA, otherwise the latest one that did */
+  const qk = c => 'FY' + String(c.fy).slice(-2) + 'Q' + c.q, before = DB.d.cycles.filter(c => c.fy && c.q && qk(c) < key(f)).sort((a, b) => qk(b).localeCompare(qk(a)));
+  const of = c => DB.d.visits.filter(v => v.cycleId === c.id && countable(v) && inScope(v) && siteInCycle(v.siteId, c.id));
+  cyc = before.find(c => cyc && c.id === cyc.id) || before.find(c => of(c).length);
+  if(!cyc) return '';
+  const rows = prevDqaRows(of(cyc), cyc, f), odd = rows.flatMap(r => r.odd); if(!rows.some(r => r.n) && !odd.length) return '';
+  const nb = v => Math.round(v).toLocaleString(L ? 'fr-FR' : 'en-GB'), sh = t => t[1] ? pc(t[0] / t[1] * 100) : '—';
+  return `<div class="card">
+    <h3>${L ? 'Supervision précédente et DQA, domaine par domaine' : 'Previous supervision and DQA, area by area'}</h3>
+    <p class="xs muted" style="margin:0 0 8px">${L
+      ? 'Registre, mêmes formations sanitaires. Moyenne par mois ; pour la file active, le dernier mois. « Concorde » : part des chiffres DAMA dans les limites de la DQA.'
+      : 'Register, same facilities. Average per month; for the active file, the latest month. "Matches": share of DAMA figures within the DQA limits.'}</p>
+    <div class="tw"><table><thead><tr><th>${L ? 'Domaine' : 'Area'}</th><th>FS</th><th>${esc(cyc.name)}</th><th>DQA ${esc(key(f))}</th><th>${L ? 'Évolution' : 'Change'}</th><th>${L ? 'Concorde avant' : 'Matched before'}</th><th>${L ? 'Concorde DQA' : 'Matches in DQA'}</th></tr></thead>
+    <tbody>${rows.map(r => `<tr><td><b>${L ? r.fr : r.en}</b></td><td>${r.n}</td><td>${r.n ? nb(r.was) : '—'}</td><td>${r.n ? nb(r.now) : '—'}</td>
+      <td>${r.n && r.was ? (p => (p > 0 ? '+' : p < 0 ? '−' : '') + Math.abs(p) + '%')(Math.round((r.now / r.was - 1) * 100)) : '—'}</td><td>${sh(r.a)}</td><td>${sh(r.b)}</td></tr>`).join('')}</tbody></table></div>
+    ${odd.length ? `<div class="banner b-warn xs" style="margin-top:8px"><b>${L ? 'À vérifier, laissé hors du tableau' : 'To check, left out of the table'}</b>: ${
+      odd.map(x => esc((siteById(x.s) || {}).facility || x.s) + ' (' + esc(x.l.toLowerCase()) + ') ' + nb(x.w) + ' → ' + nb(x.c)).join(' ; ')}</div>` : ''}
+    <p class="xs muted" style="margin:8px 0 0">${L
+      ? 'Les deux outils n\'ont pas la même conception : la supervision comparait seulement DAMA au registre, sans tranches d\'âge, pour ces quatre indicateurs. La DQA vérifie plus d\'indicateurs et plus de sources. Une différence peut donc venir de l\'outil.'
+      : 'The two tools were not designed the same way: the supervision only compared DAMA with the register, without age groups, for these four indicators. The DQA checks more indicators and more sources. A difference can therefore come from the tool.'}</p>
+  </div>`;
+}
+
 function viewDashRegional(){
   const cycles=DB.d.cycles, u=me(), L=LANG==='fr';
   const cid=DASH.cycle||(activeCycle()||{}).id;
@@ -8535,6 +8593,7 @@ function viewDashRegional(){
   </div>
 
   ${covCard}
+  ${prevDqaCard(inScope, cycObj, L)}
 
   <div class="grid g3 rings" style="margin-bottom:13px">
     <div class="stat">${ring(rOverall,58,LANG==='fr'?'Score régional':'Regional score',
@@ -11474,7 +11533,9 @@ async function pullData(full, deep){
   (j.actions||[]).forEach(ra=>{
     const i = DB.d.actions.findIndex(x=>x.id===ra.id);
     if(i < 0){ DB.d.actions.push(ra); changed++; }
-    else if((ra.updated||0) > (DB.d.actions[i].updated||0)){ DB.d.actions[i] = ra; changed++; }
+    /* equal is taken too: the server's copy may carry a corrected date (v5.34.0) */
+    else if((ra.updated||0) >= (DB.d.actions[i].updated||0)){
+      if(JSON.stringify(ra) !== JSON.stringify(DB.d.actions[i])){ DB.d.actions[i] = ra; changed++; } }
   });
 
   (j.siteReq||[]).forEach(r=>{

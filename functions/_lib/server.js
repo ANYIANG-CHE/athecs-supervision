@@ -1925,7 +1925,9 @@ function tms(v){
 }
 function fmtDate(v){
   if(!v) return '';
-  if(v instanceof Date) return Utilities.formatDate(v, 'Etc/GMT', 'yyyy-MM-dd');
+  /* a date typed in the workbook is midnight in Cameroon, still the day before in GMT: read
+     in GMT, every such deadline reached the phones one day early (v6.7.0) */
+  if(v instanceof Date) return isNaN(v.getTime()) ? '' : Utilities.formatDate(v, 'Africa/Douala', 'yyyy-MM-dd');
   return String(v);
 }
 /** Rebuild the supervision object the app works with. `raw` carries it exactly;
@@ -3147,12 +3149,10 @@ function dashLate(v){
   var d = dashDay(v);
   return !!d && d < dashDay(new Date());
 }
-/* The day in Cameroon. A date typed in the workbook is midnight there, which is still the
-   day before in GMT: read in GMT it was shown, and called overdue, one day early. (v6.7.0) */
+/* fmtDate, but only ever a real day: this page is public */
 function dashDay(v){
   if(/^\d{4}-\d{2}-\d{2}$/.test(String(v))) return String(v);
-  var d = (v instanceof Date) ? v : new Date(String(v || ''));
-  return isNaN(d.getTime()) ? '' : Utilities.formatDate(d, 'Africa/Douala', 'yyyy-MM-dd');
+  return fmtDate((v instanceof Date) ? v : new Date(String(v || '')));
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -3324,7 +3324,8 @@ function dashPayload(wantCycle){
     return m;
   }, {});
 
-  var ATLAS = dashAtlas(label, sites, cycles, byTime, weight);
+  var PREV = [];
+  var ATLAS = dashAtlas(label, sites, cycles, byTime, weight, PREV);
   var siteIdx2 = {}; sites.forEach(function(x){ siteIdx2[x.id] = x; });
   var ACELL = {};                                  // cycle|site → cell
   ATLAS.cells.forEach(function(c){ ACELL[c.c + '|' + c.s] = c; });
@@ -3496,7 +3497,7 @@ function dashPayload(wantCycle){
     /* DQA, mentorship and their follow-up: figures and codes only, see quality.js */
     quality: (function(){
       var ids = new Set(sites.map(function(s){ return s.id; }));
-      try{ return dashQuality({forms:rowsOf('FORMS'), entries:rowsOf('FORM_ENTRIES'), recs:rowsOf('REC_STATUS'), sites:ids, late:dashLate, tms:tms}); }
+      try{ return dashQuality({forms:rowsOf('FORMS'), entries:rowsOf('FORM_ENTRIES'), recs:rowsOf('REC_STATUS'), sites:ids, late:dashLate, tms:tms, prev:PREV}); }
       catch(e){ console.error('dashQuality', e); return null; }   /* the rest of the dashboard still shows */
     })(),
 
@@ -3607,7 +3608,9 @@ function visitFill(row){
           answered:Number(f.answered) || 0, total:Number(f.total) || 0};
 }
 
-function dashAtlas(label, sites, cycles, byTime, weight){
+/* prev: filled here with the register figures of the supervision's DQA questions, for
+   dashQuality alone. They are counts: they never go into what this function returns. */
+function dashAtlas(label, sites, cycles, byTime, weight, prev){
   var siteIdx = {};
   sites.forEach(function(s){ siteIdx[s.id] = s; });
 
@@ -3689,10 +3692,15 @@ function dashAtlas(label, sites, cycles, byTime, weight){
   /* ---- one percentage per question, the one the app stored with the answer ----
      Never its numerator or denominator. A question asked once per month is the mean
      of its months. (v6.7.0) */
-  var perQ = {};
+  var perQ = {}, dq = {};
   rowsOf('ANSWERS').forEach(function(a){
     var vid0 = String(a.visit_id || '');
     var vq = voice[vid0];
+    var pm = /^(Q35|Q36|Q37|Q38|Q19)(?:M(\d{4})(\d{2}))?$/.exec(String(a.question_code || ''));
+    if(vq && pm && String(a.na || '') !== 'OUI'){
+      var kd = vq.key + '|' + vq.slot, od = dq[kd] || (dq[kd] = {});
+      (od[pm[1]] || (od[pm[1]] = [])).push({m:pm[2] ? pm[2] + '-' + pm[3] : '', num:a.numerator, den:a.denominator});
+    }
     if(vq && a.score_pct !== '' && a.score_pct != null && isFinite(Number(a.score_pct))){
       var kq = vq.key + '|' + vq.slot, code = String(a.question_code || '').replace(/M\d{6}$/, '');
       var pq = perQ[kq] || (perQ[kq] = {});
@@ -3722,6 +3730,11 @@ function dashAtlas(label, sites, cycles, byTime, weight){
     }
   });
 
+  Object.keys(best).forEach(function(key){
+    var p = key.split('|'), t = byTime[p[0]], slot = best[key].a ? 'a' : 's', pl = plans[p[0]];
+    if(dq[key + '|' + slot] && t && t.fy && t.q && siteIdx[p[1]] && (!pl || pl.indexOf(p[1]) >= 0))
+      prev.push({q:'FY' + ('0' + t.fy % 100).slice(-2) + 'Q' + t.q, s:p[1], ap:slot === 'a', a:dq[key + '|' + slot]});
+  });
   var qOut = function(key, slot){
     var m = perQ[key + '|' + slot]; if(!m) return null;
     var o = {}; Object.keys(m).forEach(function(c){

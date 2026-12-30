@@ -35,7 +35,8 @@ PER.forEach((k, n) => {
       qs.forEach(([q, p]) => { if(p !== '') (sec[q.sec] = sec[q.sec] || []).push(p); });
       const o = xs => ({n:xs.reduce((a, b) => a + b, 0) / 100, d:xs.length, pct:1});
       T.VISITS.push({visit_id:id, cycle_id:cid, site_id:s.site_id, district:s.district, facility:s.facility, supervisor:SECRET, visit_date:day, status:st, submitted_at:Date.parse(day), updated_at:Date.parse(day), raw:JSON.stringify({scores:{overall:o(xs), clinical:o(xs), mne:o(xs), sections:Object.keys(sec).map(x => Object.assign({sec:x}, o(sec[x])))}})});
-      qs.forEach(([q, p]) => T.ANSWERS.push({visit_id:id, question_code:q.id, section:q.sec, numerator:'4321', denominator:'98765', na:p === '' ? 'OUI' : '', score_pct:p, comment:SECRET, raw:SECRET}));
+      qs.filter(x => /^Q3[5-8]$/.test(x[0].id)).forEach(([q]) => months3.forEach(m => { const reg = q.id === 'Q38' ? 60 : 30 + rnd(60); T.ANSWERS.push({visit_id:id, question_code:q.id + 'M' + m.replace('-', ''), numerator:String(hit(60 + up) ? reg : reg - 9), denominator:String(reg), score_pct:80}); }));
+      qs.filter(x => !/^Q3[5-8]$/.test(x[0].id)).forEach(([q, p]) => T.ANSWERS.push({visit_id:id, question_code:q.id, section:q.sec, numerator:'4321', denominator:'98765', na:p === '' ? 'OUI' : '', score_pct:p, comment:SECRET, raw:SECRET}));
       qs.filter(x => x[1] !== '' && x[1] < 60).forEach(([q]) => T.ACTIONS.push({action_id:id + q.id, visit_id:id, site_id:s.site_id, cycle_id:cid, question_code:q.id, root_cause:SECRET, recommendation:SECRET, responsible:SECRET, deadline:months3[2] + '-28', status:hit(85 - up * 3) ? 'RESOLVED' : hit(50) ? 'OPEN' : 'ONGOING'}));
     }else if(hit(60)) T.VISITS.push({visit_id:'V' + k + i, cycle_id:cid, site_id:s.site_id, district:s.district, facility:s.facility, visit_date:day, status:hit(20) ? 'RETURNED' : 'DRAFT', updated_at:Date.parse(day), raw:JSON.stringify({_fill:{answered:rnd(60), total:62, any:1}})});
     if(hit(72 + up)){ const a = {}; TM.forEach(x => x.items.forEach(it => { a[it.id] = hit(5) ? {na:true} : it.t === 'yn' ? {n:hit(74 + up) ? '1' : '0', d:'1'} : {n:String(hit(70 + up) ? 20 : rnd(20)), d:'20', reco:SECRET, due:months3[2] + '-28', st:hit(75 - up) ? 'RESOLVED' : 'OPEN'}; }));
@@ -48,6 +49,11 @@ PER.forEach((k, n) => {
       T.FORM_ENTRIES.push({entry_id:'D' + k + i, form_id:'DQA-' + k, site_id:s.site_id, status:st, data:JSON.stringify(d), updated_at:1}); }
   });
 });
+/* one facility with known figures: FY26Q4 supervision, FY27Q1 DQA; its active file was mistyped */
+const kv = T.VISITS.find(v => v.cycle_id === 'C-FY26Q4' && /APPROVED|SUBMITTED/.test(v.status) && T.FORM_ENTRIES.some(e => e.form_id === 'DQA-FY27Q1' && e.site_id === v.site_id)), ke = T.FORM_ENTRIES.find(e => e.form_id === 'DQA-FY27Q1' && e.site_id === kv.site_id);
+const setQ = (c, xs) => { T.ANSWERS = T.ANSWERS.filter(a => !(a.visit_id === kv.visit_id && a.question_code.startsWith(c))); xs.forEach(([m, num, den, na]) => T.ANSWERS.push({visit_id:kv.visit_id, question_code:c + m, numerator:num, denominator:den, na:na || '', score_pct:1})); };
+setQ('Q35', [['M202607', 7001, 7001], ['M202608', '3500', '7003'], ['M202609', 'NA', 'NA', 'OUI']]); setQ('Q38', [['M202608', 5, 5], ['M202607', 9, 9]]); setQ('Q19', [['', 3, 4]]);
+{ const d = JSON.parse(ke.data), c = r => ({REG:String(r), DAMA:String(r)}); d.v.HTS_TST = {'0|u15':c(2), '0|o15':c(10501), '1|u15':c(0), '1|o15':c(10503)}; d.v.TX_CURR = {'1|u15':c(4), '1|o15':c(1000)}; d.v.TB_STAT_N = {'0|o15':c(6)}; d.v.TB_STAT_D = {'0|o15':c(8)}; ke.data = JSON.stringify(d); }
 /* one supervision re-done, one question asked per month, a cancelled test quarter, a closed and an open one-time instrument */
 const cmDay = n => new Date(Math.floor((Date.now() + 36e5) / 864e5 + n) * 864e5 - 36e5);   /* midnight in Cameroon, n days from today */
 const v0 = T.VISITS.find(v => v.cycle_id === 'C-FY27Q1' && v.status === 'APPROVED');
@@ -83,6 +89,14 @@ assert.deepEqual(A.forms.filter(f => f.status === 'OPEN').map(f => f.kind).sort(
 const today = A.recs.find(r => r.f === 'DAY0'), yest = A.recs.find(r => r.f === 'DAY-1');
 assert.equal(today.due, new Date(Date.now() + 36e5).toISOString().slice(0, 10), 'a deadline keeps its Cameroon day');
 assert(!today.late && yest.late, 'late from the day after the deadline, not on it');
+
+/* the previous supervision against the DQA */
+const PV = out.quality.prev, kq = r => r.s === kv.site_id, chg = i => PV.chg.find(r => kq(r) && r.p === 'FY26Q4' && r.q === 'FY27Q1' && r.i === i).v;
+assert.deepEqual(PV.chk.find(r => kq(r) && r.q === 'FY26Q4' && r.i === 'HTS_TST'), {q:'FY26Q4', s:kv.site_id, ap:kv.status === 'APPROVED', i:'HTS_TST', m:['2026-07', '2026-08'], v:[100, 200.09]});
+assert.equal(chg('HTS_TST'), 50); assert.equal(chg('TX_CURR'), 19980, 'the active file is the latest month, all ages');
+assert(PV.chg.find(r => kq(r) && r.p === 'FY26Q4' && r.i === 'TX_CURR').odd && !PV.chg.find(r => kq(r) && r.p === 'FY26Q4' && r.i === 'HTS_TST').odd, 'only the implausible figure is set aside');
+['sup', 'dqa'].forEach(t => assert.equal(PV.rate.find(r => kq(r) && r.t === t && r.i === 'TB' && r.q === (t === 'sup' ? 'FY26Q4' : 'FY27Q1')).v, 75));
+['7001', '7003', '7002', '3500', '10501', '10503', '10502', '10504'].forEach(n => assert(!new RegExp('[^0-9.]' + n + '[^0-9]').test(txt), 'a register figure in the public payload: ' + n));
 
 /* every pair of questions the comparison page uses exists on both sides */
 const D = readFileSync(new URL('../dashboard.html', import.meta.url), 'utf8'), P = /const PAIRS = \{[\s\S]*?\n\};/.exec(D);
