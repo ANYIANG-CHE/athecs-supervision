@@ -133,7 +133,7 @@ th button{all:unset;cursor:pointer;font-weight:650}th button:focus-visible{outli
 <div id="dr" role="dialog" aria-modal="true" aria-labelledby="drT"><div></div></div>
 <script>
 /* =====================================================================
-   ATHECS PUBLIC DASHBOARD                                      (v7.1.0)
+   ATHECS PUBLIC DASHBOARD                                      (v7.1.1)
    Read-only. One request; every filter, drill-down and file is then answered here.
    The endpoint is an allow-list (dashPayload, dashAtlas, quality.js): no person, no
    typed text, no account has a route to this page.
@@ -141,7 +141,7 @@ th button{all:unset;cursor:pointer;font-weight:650}th button:focus-visible{outli
    ===================================================================== */
 /* ---- THIS PAGE'S OWN VERSION: stated beside the server's in the footer, and said
    out loud when this copy is the older of the two. */
-const PAGE_VERSION = '7.1.0';
+const PAGE_VERSION = '7.1.1';
 const API   = 'https://athecs.pages.dev/api';
 const TOKEN = 'ATHECS-DASH-2026';   /* read-only and public by design */
 
@@ -160,7 +160,7 @@ const day = d => /^\d{4}-\d{2}-\d{2}/.test(d || '') ? d.slice(8, 10) + '/' + d.s
 
 const COL = {tm:'var(--fm)', sup:'var(--sup)', dqa:'var(--ahd)', bad:'var(--crit)', x:'var(--brand-2)'};
 const NAME = t => ({tm:W('Technique', 'Technical'), sup:'Cordos / Majors', dqa:'DQA'})[t] || t;
-const ST = {verified:['var(--good)', 'Validé', 'Validated'], waiting:['var(--sup)', 'Soumis', 'Submitted'], returned:['var(--seri)', 'Retourné', 'Returned'],
+const ST = {verified:['var(--good)', 'Validé', 'Approved'], waiting:['var(--sup)', 'Soumis, pas encore validé', 'Submitted, not yet approved'], returned:['var(--seri)', 'Retourné', 'Returned'],
             started:['var(--warn)', 'En cours', 'In progress'], none:['var(--axis)', 'Pas commencé', 'Not started']};
 const st = k => W(ST[k][1], ST[k][2]);
 const SRC = {MOH:'RMA', DAMA:'DAMA', DHIS2:'DHIS2', SCAN:'Scanform'};
@@ -386,7 +386,7 @@ async function download(kind, btn){
 }
 /* a file made from the drill-down is about the place drilled into, not only the filters */
 const scope = short => [F.fy.join('+') + (F.q && F.fy.length ? ' ' : '') + F.q, X && X.path[1] ? siteOf(X.path[1]).name : X && X.path[0] ? X.path[0] : F.site ? siteOf(F.site).name : F.district || (short ? '' : (J.region || ''))].filter(Boolean).join(' · ');
-const xpSub = () => [scope(false), F.ap ? W('Validées seulement', 'Validated only') : W('Toutes les soumissions', 'All submissions'), new Date().toLocaleDateString(W('fr-FR', 'en-GB'))].filter(Boolean).join(' · ');
+const xpSub = () => [scope(false), F.ap ? W('Validées seulement', 'Approved only') : W('Toutes les soumissions', 'All submissions'), new Date().toLocaleDateString(W('fr-FR', 'en-GB'))].filter(Boolean).join(' · ');
 
 /* ---------- pieces of a page ---------- */
 const none = () => `<p class="dim">${W('Aucune donnée pour cette sélection.', 'No data for this selection.')}</p>`;
@@ -418,7 +418,7 @@ function lines(ser, m, kind){
   return (ser.length > 1 ? leg(ser.map(s => [s.c, s.n])) : '') + `<svg class="ch" viewBox="0 0 ${w} ${h}" role="group" aria-label="${W('Évolution par trimestre', 'Trend by quarter')}">${g}</svg>`
     + (P.every(a => a.p.length < 2) ? `<p class="s" style="margin:8px 0 0">${W('Un seul trimestre pour l’instant : la courbe commencera au prochain.', 'One quarter so far: the line starts with the next one.')}</p>` : '');
 }
-const covTile = (t, k) => { const r = get('cov', t); return tile(COL[t], k, pc(M.cov(r)), `${r.filter(done).length} / ${r.length} ${F.ap ? W('prévus, validés', 'planned, validated') : W('prévus, soumis', 'planned, submitted')}${delta(r, M.cov)}`, {title:k, rows:r, m:M.cov, kind:'cov', c:COL[t]}); };
+const covTile = (t, k) => { const r = get('cov', t); return tile(COL[t], k, pc(M.cov(r)), `${r.filter(done).length} / ${r.length} ${F.ap ? W('prévus, validés', 'planned, approved') : W('prévus, soumis', 'planned, submitted')}${delta(r, M.cov)}`, {title:k, rows:r, m:M.cov, kind:'cov', c:COL[t]}); };
 const recTile = t => { const r = get('rec', t), l = r.filter(x => x.late), k = W('Recommandations en retard', 'Overdue recommendations');
   return tile(COL.bad, k, l.length, W('sur ', 'of ') + r.length + W(' recommandation(s)', ' recommendation(s)'), {title:k, rows:l, m:M.n, max:'auto', fmt:v => v, hi:true, kind:'rec', c:COL.bad}); };
 function covCard(t){
@@ -551,7 +551,7 @@ const PAGES = {
 function onePage(f){
   const r = f.rows.filter(place);
   return `<div class="g g4">${Object.keys(ST).filter(k => k !== 'none').map(k => { const x = r.filter(z => z.st === k); return tile(ST[k][0], st(k), x.length, W('sur ', 'of ') + r.length + W(' page(s) ouverte(s)', ' page(s) opened'), {title:f.title + ' : ' + st(k), rows:x, m:M.n, max:'auto', fmt:v => v, hi:true, kind:'one', c:COL.x}); }).join('')}</div>
-  <div class="g">${card(W('Par district', 'By district'), W('Pages soumises ou validées', 'Pages submitted or validated'), bars('one', group(r, x => siteOf(x.s).district, M.cov), {m:M.cov, kind:'one', c:COL.x, n:20}))}</div>
+  <div class="g">${card(W('Par district', 'By district'), W('Pages soumises ou validées', 'Pages submitted or approved'), bars('one', group(r, x => siteOf(x.s).district, M.cov), {m:M.cov, kind:'one', c:COL.x, n:20}))}</div>
   <p class="note">${W('Activité ponctuelle : cette page disparaît du tableau de bord dès que l’instrument est clôturé ou archivé. Les réponses restent enregistrées.', 'One-time activity: this page leaves the dashboard as soon as the instrument is closed or archived. The answers stay saved.')}</p>`;
 }
 
@@ -568,9 +568,15 @@ function drawNav(){
       <label>${W('Trimestre', 'Quarter')}<select data-f="q">${opt('', W('Tous', 'All'), F.q)}${['Q1', 'Q2', 'Q3', 'Q4'].map(q => opt(q, q, F.q)).join('')}</select></label>`)
     + `<label>District<select data-f="district">${opt('', W('Tous', 'All'), F.district)}${uniq(ids.map(s => siteOf(s).district)).filter(Boolean).sort((a, b) => a.localeCompare(b)).map(d => opt(d, d, F.district)).join('')}</select></label>
       <label>${W('Formation sanitaire', 'Facility')}<select data-f="site">${opt('', W('Toutes', 'All'), F.site)}${ids.filter(s => !F.district || siteOf(s).district === F.district).sort((a, b) => siteOf(a).name.localeCompare(siteOf(b).name)).map(s => opt(s, siteOf(s).name, F.site)).join('')}</select></label>`
-    + (one ? '' : `<div class="lb">${W('Travail compté', 'Work counted')}</div><div class="chips"><button data-ap="0" class="${F.ap ? '' : 'on'}" aria-pressed="${!F.ap}">${W('Soumis', 'Submitted')}</button><button data-ap="1" class="${F.ap ? 'on' : ''}" aria-pressed="${F.ap}">${W('Validé', 'Validated')}</button></div>`)
+    + (one ? '' : `<div class="lb">${W('Travail compté', 'Work counted')}</div><div class="chips"><button data-ap="0" class="${F.ap ? '' : 'on'}" aria-pressed="${!F.ap}">${W('Soumis', 'Submitted')}</button><button data-ap="1" class="${F.ap ? 'on' : ''}" aria-pressed="${F.ap}">${W('Validé', 'Approved')}</button></div>`)
     + `<div class="chips"><button data-clear>${W('Effacer les filtres', 'Clear filters')}</button></div>`;
   $('nav').scrollTop = top;
+}
+/* submitted work counts in the figures, so every routine page says how much of it nobody has approved yet */
+function notYet(){
+  const p = {tm:['tm'], sup:['sup'], dqa:['dqa'], cmp:['sup', 'tm']}[PAGE] || ['tm', 'sup', 'dqa'];
+  const n = F.ap ? [] : p.map(t => { const r = get('cov', t).filter(done); return [t, r.filter(x => x.st === 'waiting').length, r.length]; }).filter(x => x[1]);
+  return !n.length ? '' : `<p class="note am" id="notyet"><b>${W('Pas encore validé', 'Not yet approved')}${W(' :', ':')}</b> ${n.map(([t, w, a]) => `${esc(NAME(t))} ${w} ${W('sur', 'of')} ${a}`).join(' · ')}. ${W('Ces soumissions sont comptées ; les chiffres peuvent changer.', 'These submissions are counted; the figures may change.')}</p>`;
 }
 function draw(){
   if(!B) return;
@@ -579,10 +585,10 @@ function draw(){
   DR = []; drawNav();
   const g = f ? {n:() => f.title, s:() => W('Activité ponctuelle en cours.', 'One-time activity in progress.'), f:() => onePage(f)} : PAGES[PAGE];
   $('#app').innerHTML = `<h2>${esc(g.n())}</h2><p class="lead">${esc(g.s())}${scope(true) ? ' <b>' + esc(scope(true)) + '</b>' : ''}</p>${
-    F.ap && !f ? `<p class="note am">${W('Seul le travail validé est compté. Les soumissions en attente de validation sont mises de côté.', 'Only validated work is counted. Submissions waiting for validation are set aside.')}</p>` : ''}${g.f()}`;
+    F.ap && !f ? `<p class="note am">${W('Seul le travail validé est compté. Les soumissions en attente de validation sont mises de côté.', 'Only approved work is counted. Submissions not yet approved are set aside.')}</p>` : ''}${f ? '' : notYet()}${g.f()}`;
   const older = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for(let i = 0; i < 3; i++) if((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0); return false; }, srv = String(J.version || '');
   $('#foot').innerHTML = `<details class="note" style="text-align:left"><summary>${W('Comment ces chiffres sont calculés', 'How these figures are calculated')}</summary><ul>
-      <li>${W('Couverture : formations sanitaires soumises ÷ prévues. « Validé » ne compte que le travail validé.', 'Coverage: facilities submitted ÷ planned. “Validated” counts validated work only.')}</li>
+      <li>${W('Couverture : formations sanitaires soumises ÷ prévues. « Validé » ne compte que le travail validé.', 'Coverage: facilities submitted ÷ planned. “Approved” counts approved work only.')}</li>
       <li>${W('Scores : moyenne des formations sanitaires, chacune comptant autant. Le score de chacune est celui de l’application.', 'Scores: average of the facilities, each counting the same. Each facility’s score is the one in the app.')}</li>
       <li>${W('DQA : registre ÷ rapport × 100, mois par mois. Un chiffre concorde s’il est dans les limites fixées pour le trimestre (95 à 105 % par défaut).', 'DQA: register ÷ report × 100, month by month. A figure matches when it is within the limits set for the quarter (95 to 105% by default).')}</li>
       <li>${W('Comparaison : dernier trimestre commun aux deux mentorats, sinon le dernier de chacun ; seulement les questions répondues par les deux au même endroit.', 'Comparison: the latest quarter both mentorships share, otherwise the latest of each; only questions both answered at the same place.')}</li>

@@ -117,5 +117,9 @@ const D = readFileSync(new URL('../dashboard.html', import.meta.url), 'utf8'), P
 if(P){ const pairs = new Function(P[0] + ' return PAIRS')(), tm = TM.flatMap(s => s.items), used = [];
   Object.values(pairs).forEach(g => Object.entries(g.q).forEach(([c, t]) => { assert(QS.some(q => q.id === c), c); const it = tm.find(i => i.id === t); assert(it && it.t !== 'count', t); used.push(c, 't' + t); }));
   assert.equal(new Set(used).size, used.length, 'a question is paired once'); console.log(used.length / 2, 'question pairs'); }
+/* submitted work is counted, and the page says how much of it is not approved yet */
+{ const src = /function notYet\(\)\{[\s\S]*?\n\}/.exec(D)[0], rows = ['waiting', 'waiting', 'verified', 'returned', 'none'].map(st => ({st}));
+  const run = (page, ap) => new Function('PAGE', 'F', 'get', 'done', 'W', 'NAME', 'esc', src + ' return notYet()')(page, {ap}, () => rows, r => r.st === 'verified' || (!ap && r.st === 'waiting'), (f, e) => e, t => t, x => x);
+  assert(run('sup', false).includes('sup 2 of 3.') && !run('sup', false).includes('dqa')); assert(run('home', false).includes('dqa 2 of 3')); assert.equal(run('sup', true), ''); }
 if(process.argv[2]) writeFileSync(process.argv[2], JSON.stringify(out));
 console.log('ok', A.cells.length, 'supervisions,', A.recs.length, 'recommendations,', Math.round(txt.length / 1024), 'KB');
